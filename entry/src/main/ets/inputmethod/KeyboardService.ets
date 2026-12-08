@@ -6,6 +6,13 @@ import { voiceService } from './VoiceService';
 
 const DOMAIN = 0x0001;
 const TAG = 'HishIME';
+// SGR mouse-wheel reports at cell 1,1 (button 64 = up, 65 = down).
+const WHEEL_UP = '\x1b[<64;1;1M';
+const WHEEL_DOWN = '\x1b[<65;1;1M';
+// See enqueue/caretToEnd.
+const CLIENT_GAP_MS = 30;
+const FORWARD_CHUNK = 4096;
+const FORWARD_LIMIT = 1 << 20;
 
 // Docked (FLG_FIXED) heights in vp
 export const DOCKED_EXPANDED_H_VP = 334;
@@ -31,6 +38,9 @@ export class KeyboardService {
   private currentH: number = 0;
   private movingInFlight: boolean = false;
   private pendingMove: [number, number] | undefined = undefined;
+  // Wheel-ups sent and not yet scrolled back: while > 0 the pane is probably in
+  // tmux copy mode, where typed keys go to tmux instead of the program.
+  private scrolledUp: number = 0;
 
   private onInputStopCallback = (): void => {
     hilog.info(DOMAIN, TAG, 'inputStop');
@@ -264,12 +274,52 @@ export class KeyboardService {
     this.inputMethodAbility.off('inputStop', this.onInputStopCallback);
   }
 
-  insertText(text: string): void {
-    if (!this.inputClient) {
+  // HiSH's terminal (xterm.js) does not take our text as it comes: it diffs its
+  // hidden textarea, sending newValue.replace(oldValue, '') once its own
+  // setTimeout(0) runs. Two rules keep that diff equal to what we sent:
+  // - Text must land at the end of the field. If the caret sits mid-field
+  //   (another IME, e.g. the system one used for voice, can leave it there),
+  //   oldValue is no longer a substring and xterm re-sends the whole field,
+  //   replaying every earlier key and wheel event. So the caret goes to the end
+  //   before each insert.
+  // - One client call at a time, with a gap, or xterm folds two of them into
+  //   one diff and sends the second twice. So every call goes through a queue.
+  private queue: Promise<void> = Promise.resolve();
+
+  private enqueue(what: string, op: (client: inputMethodEngine.InputClient) => Promise<void>): void {
+    const client = this.inputClient;
+    if (!client) {
       return;
     }
-    this.inputClient.insertText(text).catch((err: BusinessError) => {
-      hilog.error(DOMAIN, TAG, 'insertText failed: %{public}d %{public}s', err.code, err.message);
+    this.queue = this.queue
+      .then(() => op(client))
+      .catch((err: BusinessError) => {
+        hilog.error(DOMAIN, TAG, '%{public}s failed: %{public}d %{public}s', what, err.code, err.message);
+      })
+      .then(() => new Promise<void>((resolve) => setTimeout(resolve, CLIENT_GAP_MS)));
+  }
+
+  private async caretToEnd(client: inputMethodEngine.InputClient): Promise<void> {
+    let after = 0;
+    for (;;) {
+      const chunk = await client.getForward(FORWARD_CHUNK);
+      after += chunk.length;
+      if (chunk.length < FORWARD_CHUNK || after >= FORWARD_LIMIT) {
+        break;
+      }
+    }
+    if (after === 0) {
+      return;
+    }
+    const at = await client.getTextIndexAtCursor();
+    await client.selectByRange({ start: at + after, end: at + after });
+    hilog.info(DOMAIN, TAG, 'caret was %{public}d chars before the end; moved it to the end', after);
+  }
+
+  private send(what: string, text: string): void {
+    this.enqueue(what, async (client) => {
+      await this.caretToEnd(client);
+      await client.insertText(text);
     });
   }
 
@@ -278,49 +328,55 @@ export class KeyboardService {
   // on like any other input; tmux (mouse on) turns a wheel-up into copy mode on
   // the pane under the pointer and leaves it again at the bottom.
   scrollWheel(up: boolean, count: number): void {
-    if (!this.inputClient || count <= 0) {
+    if (count <= 0) {
       return;
     }
-    const report = up ? '\x1b[<64;1;1M' : '\x1b[<65;1;1M';
-    this.inputClient.insertText(report.repeat(count)).catch((err: BusinessError) => {
-      hilog.error(DOMAIN, TAG, 'scrollWheel failed: %{public}d %{public}s', err.code, err.message);
-    });
+    this.scrolledUp = up ? this.scrolledUp + count : Math.max(0, this.scrolledUp - count);
+    this.send('scrollWheel', (up ? WHEEL_UP : WHEEL_DOWN).repeat(count));
+  }
+
+  // Before any key: if the user scrolled up, scroll back to the bottom first, so
+  // tmux leaves copy mode (it was entered with -e) and the key reaches the
+  // program. Two extra wheel-downs cover tmux's own rounding; outside copy mode
+  // tmux discards a wheel-down, so they are harmless.
+  private leaveScrollback(): string {
+    if (this.scrolledUp === 0) {
+      return '';
+    }
+    const n = this.scrolledUp + 2;
+    this.scrolledUp = 0;
+    return WHEEL_DOWN.repeat(n);
+  }
+
+  insertText(text: string): void {
+    this.send('insertText', this.leaveScrollback() + text);
   }
 
   sendEnter(): void {
-    if (!this.inputClient) {
-      return;
-    }
-    this.inputClient.insertText('\r').catch((err: BusinessError) => {
-      hilog.error(DOMAIN, TAG, 'sendEnter failed: %{public}d %{public}s', err.code, err.message);
-    });
+    this.send('sendEnter', this.leaveScrollback() + '\r');
   }
 
   sendCommand(cmd: string, withEnter: boolean): void {
-    if (!this.inputClient) {
-      return;
-    }
-    const payload = withEnter ? cmd + '\r' : cmd;
-    this.inputClient.insertText(payload).catch((err: BusinessError) => {
-      hilog.error(DOMAIN, TAG, 'sendCommand failed: %{public}d %{public}s', err.code, err.message);
-    });
+    this.send('sendCommand', this.leaveScrollback() + (withEnter ? cmd + '\r' : cmd));
   }
 
   deleteForward(): void {
-    if (!this.inputClient) {
-      return;
+    const exit = this.leaveScrollback();
+    if (exit) {
+      this.send('leaveScrollback', exit);
     }
-    this.inputClient.deleteForward(1).catch((err: BusinessError) => {
-      hilog.error(DOMAIN, TAG, 'deleteForward failed: %{public}d %{public}s', err.code, err.message);
+    this.enqueue('deleteForward', async (client) => {
+      await client.deleteForward(1);
     });
   }
 
   moveCursor(direction: number): void {
-    if (!this.inputClient) {
-      return;
+    const exit = this.leaveScrollback();
+    if (exit) {
+      this.send('leaveScrollback', exit);
     }
-    this.inputClient.moveCursor(direction).catch((err: BusinessError) => {
-      hilog.error(DOMAIN, TAG, 'moveCursor failed: %{public}d %{public}s', err.code, err.message);
+    this.enqueue('moveCursor', async (client) => {
+      await client.moveCursor(direction);
     });
   }
 
