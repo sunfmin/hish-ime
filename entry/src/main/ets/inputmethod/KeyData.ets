@@ -12,16 +12,31 @@ export interface QuickGroup {
 
 // Every group has exactly 7 buttons so every cell in the 7-column grid has identical size.
 export const QUICK_GROUPS: QuickGroup[] = [
+  // tmux, with the backtick prefix2 the Pad's ~/.tmux.conf sets. Scrollback
+  // needs no key: swiping on the keyboard scrolls (wheel events, copy mode).
   {
-    id: 'tmux',
-    label: 'tmux',
+    id: 'win',
+    label: '窗口',
     buttons: [
       { label: '+窗口', payload: '`c' },
+      { label: '上一个', payload: '`p' },
+      { label: '下一个', payload: '`n' },
+      { label: '上一次', payload: '`l' },
+      { label: '列表', payload: '`w' },
+      { label: '改名', payload: '`,' },
+      { label: '关窗口', payload: '`&' }
+    ]
+  },
+  {
+    id: 'pane',
+    label: '窗格',
+    buttons: [
       { label: '左右分', payload: '`%' },
       { label: '上下分', payload: '`"' },
       { label: '换窗格', payload: '`o' },
       { label: '放大', payload: '`z' },
-      { label: '翻历史', payload: '`[' },
+      { label: '换布局', payload: '` ' },
+      { label: '粘贴', payload: '`]' },
       { label: '关闭', payload: '`x' }
     ]
   },
