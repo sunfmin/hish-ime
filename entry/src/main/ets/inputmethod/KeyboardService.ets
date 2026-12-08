@@ -348,6 +348,24 @@ export class KeyboardService {
     }
   }
 
+  // Hand off to the system's preset keyboard (the Huawei one), whose cloud voice
+  // input is far more accurate than the offline model Core Speech Kit allows us.
+  // Its globe key switches back.
+  async switchToSystemInputMethod(): Promise<void> {
+    try {
+      const target = inputMethod.getDefaultInputMethod();
+      if (target.name === inputMethod.getCurrentInputMethod().name) {
+        hilog.warn(DOMAIN, TAG, 'switchToSystemInputMethod: already the system input method');
+        return;
+      }
+      hilog.info(DOMAIN, TAG, 'switchToSystemInputMethod -> %{public}s', target.name);
+      await inputMethod.switchInputMethod(target);
+    } catch (e) {
+      const err = e as BusinessError;
+      hilog.error(DOMAIN, TAG, 'switchToSystemInputMethod failed: %{public}d %{public}s', err.code, err.message);
+    }
+  }
+
   hideKeyboard(): void {
     if (this.keyboardController) {
       this.keyboardController.hide().catch((err: BusinessError) => {
