@@ -26,6 +26,9 @@ const LABEL_FP = 18;
 const ICON_FP = 22;
 const HEADER_H = 30;
 const HEADER_BUTTON = 25;
+// A vertical swipe on the keys scrolls the terminal: one wheel report (tmux
+// scrolls 5 lines for each) per this many vp of finger travel.
+const SCROLL_STEP_VP = 30;
 
 @Entry
 @Component
@@ -42,6 +45,7 @@ struct Keyboard {
   private dragStartWinX: number = 0;
   private dragStartWinY: number = 0;
   private dragging: boolean = false;
+  private scrollSentSteps: number = 0;
 
   aboutToAppear(): void {
     voiceService.setCallbacks({
@@ -92,6 +96,17 @@ struct Keyboard {
       keyboardService.moveFloatingTo(this.dragStartWinX + dxPx, this.dragStartWinY + dyPx);
     } else if (event.type === TouchType.Up || event.type === TouchType.Cancel) {
       this.dragging = false;
+    }
+  }
+
+  // Finger down shows older output (wheel up), finger up newer (wheel down),
+  // like scrolling a page.
+  private handleScrollPan(offsetYVp: number): void {
+    const steps = Math.trunc(offsetYVp / SCROLL_STEP_VP);
+    const delta = steps - this.scrollSentSteps;
+    if (delta !== 0) {
+      keyboardService.scrollWheel(delta > 0, Math.abs(delta));
+      this.scrollSentSteps = steps;
     }
   }
 
@@ -363,5 +378,17 @@ struct Keyboard {
     .backgroundColor(BG_PANEL)
     .borderRadius(this.floating ? 16 : 0)
     .clip(true)
+    // Vertical swipes anywhere on the panel scroll the terminal. Taps still reach
+    // the keys: the pan starts only after the finger has moved 10vp. The header's
+    // drag handle keeps moving the floating window.
+    .parallelGesture(
+      PanGesture({ direction: PanDirection.Vertical, distance: 10 })
+        .onActionStart(() => { this.scrollSentSteps = 0; })
+        .onActionUpdate((e: GestureEvent) => {
+          if (!this.dragging && !this.voiceListening) {
+            this.handleScrollPan(e.offsetY);
+          }
+        })
+    )
   }
 }
