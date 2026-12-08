@@ -1,0 +1,59 @@
+# HiSH 终端键盘（HarmonyOS NEXT 自定义输入法）
+
+为华为平板（MatePad Mini，HarmonyOS NEXT）上的终端 App **HiSH**（`app.hackeris.hish`，Alpine Linux UML）定制的输入法，面向 **tmux** + **agy** 工作流：**终端控制键 + 可切换快捷组 + 按住语音输入**，去掉了普通字母/数字打字键，把屏幕空间留给终端。
+
+## 功能布局
+
+- **快捷组切换行（Row 0 & Row 1）**：
+  - `tmux`：`+窗口`（`` `c ``）、`左右分`（`` `% ``）、`上下分`（`` `" ``）、`换窗格`（`` `o ``）、`放大`（`` `z ``）、`翻历史`（`` `[ ``）、`关闭`（`` `x ``）
+  - `命令`：`ls -la`、`cd ..`、`cd ~`、`git status`、`git diff`、`clear`（自动带回车）
+  - `agy`：`/model`、`/compact`、`/diff`、`/clear`、`/resume`、`/usage`（自动带回车）
+  - `Ctrl`：`^C`、`^D`、`^L`、`^R`、`^Z`、`^A`、`^E`、`^U`、`^O`、`^J`
+  - `符号`：`` ` ``、`<`、`>`、`$`、`&`、`*`、`;`、`'`、`"`、`\`
+- **常驻终端键（Row 2）**：`^C`、`Esc`、`Tab`、`S-Tab`、`|`、`~`、`/`、`-`、`PgUp`、`PgDn`
+- **底部主操作行（Row 3）**：方向键（`← ↑ ↓ →`）+ 超大 **`按住说话`** 语音输入按钮（基于 `@kit.CoreSpeechKit` 离线语音识别，松开自动上屏）+ `⌫` 退格 + `⏎` 回车
+- **收起 / 展开**：点 `▼ 收起` 折叠为单行工具条（保留 `▲ 展开`、`按住说话`、`^C`、`Esc`、`Tab`、方向键、`⏎`、`隐藏`），大幅释放终端可视高度；点 `隐藏` 完全收起输入法面板。
+
+## 关键实测结论（HiSH 原始字节通路）
+
+在 HiSH 中运行 `cat -v` 对三条官方 API 路径逐一实测（MatePad Mini, HarmonyOS API 26）：
+
+| 路径 | 实测 API | `cat -v` 实测结果 | 结论 |
+|---|---|---|---|
+| **1. `insertText`** | `inputClient.insertText(str)` | `\x03` → `^C`（直接发送 SIGINT 终止 `cat -v`）；`\x1b` → `^[`；`\t` → TAB；`\x1b[A` → `^[[A`；`\x1b[Z` → `^[[Z`；`\x1b[5~` → 被 tmux `PPage` 拦截；`\x1b[6~` → `^[[6~`；`\x0c` → `^L`；`\r` → 回车 | **全通，无需特殊权限**，HiSH 原样透传控制字节与 CSI 转义序列到 PTY |
+| **2. `sendKeyFunction` / `moveCursor` / `deleteForward`** | `sendKeyFunction(1)`、`moveCursor(1..4)`、`deleteForward(1)`、`deleteBackward(1)` | `sendKeyFunction(1)` → 回车；`moveCursor(1..4)` → `^[[A` `^[[B` `^[[D` `^[[C`；`deleteForward(1)` → 退格删前字符；`deleteBackward(1)` → `^[[3~` | **全部可用**（但 `sendKeyFunction` 仅支持确认键，无法发 Ctrl/Esc/Tab） |
+| **3. `sendKeyEvent` 类 API** | `inputEventClient.createKeyboardController()` | 运行时报错 `ERR 801: Capability not supported.`（编译期也提示不支持 phone/tablet 且需 `ohos.permission.CONTROL_DEVICE`） | **平板不可用** |
+
+## 构建与签名
+
+依赖 Mac 上已安装的 DevEco Studio SDK（无需额外第三方依赖）。
+
+1. 如需使用独立 `bundleName`（例如 `com.sunfmin.hishime`），先在 DevEco Studio 打开本工程 → **File → Project Structure → Signing Configs**，勾选 **Automatically generate signature** 生成对应调试签名配置（当前 `build-profile.json5` 复用本机已签名的调试配置）。
+2. 命令行构建并签名 HAP：
+
+```bash
+export DEVECO_SDK_HOME=~/Applications/DevEco-Studio.app/Contents/sdk
+export PATH=~/Applications/DevEco-Studio.app/Contents/tools/node/bin:~/Applications/DevEco-Studio.app/Contents/tools/hvigor/bin:$PATH
+hvigorw assembleHap --no-daemon
+```
+
+产物位于 `entry/build/default/outputs/default/entry-default-signed.hap`。
+
+## 安装与启用
+
+```bash
+HDC=~/Applications/DevEco-Studio.app/Contents/sdk/default/openharmony/toolchains/hdc
+
+# 1. 安装 HAP
+$HDC install -r entry/build/default/outputs/default/entry-default-signed.hap
+
+# 2. 启用并切换为当前输入法（将 bundleName 替换为 AppScope/app.json5 中的值）
+$HDC shell ime -e com.sunfmin.gpuprobe -f
+$HDC shell ime -s com.sunfmin.gpuprobe
+```
+
+也可以在平板上手动启用：**系统设置 → 系统 → 语言和输入法 → 输入法**，开启并切换为「HiSH 终端键盘」。
+
+### 麦克风权限（语音输入）
+
+首次使用「按住说话」前，打开桌面上的 **HiSH 键盘** 应用（或执行 `$HDC shell aa start -a EntryAbility -b com.sunfmin.gpuprobe`），在弹窗中点击**允许**授予麦克风权限即可。
