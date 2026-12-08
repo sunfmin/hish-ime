@@ -10,6 +10,7 @@ export interface QuickGroup {
   buttons: QuickButton[];
 }
 
+// Every group has exactly 7 buttons so every cell in the 7-column grid has identical size.
 export const QUICK_GROUPS: QuickGroup[] = [
   {
     id: 'tmux',
@@ -31,9 +32,10 @@ export const QUICK_GROUPS: QuickGroup[] = [
       { label: 'ls -la', payload: 'ls -la', sendEnter: true },
       { label: 'cd ..', payload: 'cd ..', sendEnter: true },
       { label: 'cd ~', payload: 'cd ~', sendEnter: true },
-      { label: 'git status', payload: 'git status', sendEnter: true },
+      { label: 'git st', payload: 'git status', sendEnter: true },
       { label: 'git diff', payload: 'git diff', sendEnter: true },
-      { label: 'clear', payload: 'clear', sendEnter: true }
+      { label: 'clear', payload: 'clear', sendEnter: true },
+      { label: 'exit', payload: 'exit', sendEnter: true }
     ]
   },
   {
@@ -45,7 +47,8 @@ export const QUICK_GROUPS: QuickGroup[] = [
       { label: '/diff', payload: '/diff', sendEnter: true },
       { label: '/clear', payload: '/clear', sendEnter: true },
       { label: '/resume', payload: '/resume', sendEnter: true },
-      { label: '/usage', payload: '/usage', sendEnter: true }
+      { label: '/usage', payload: '/usage', sendEnter: true },
+      { label: 'agy', payload: 'agy', sendEnter: true }
     ]
   },
   {
@@ -57,9 +60,6 @@ export const QUICK_GROUPS: QuickGroup[] = [
       { label: '^L', payload: '\x0c' },
       { label: '^R', payload: '\x12' },
       { label: '^Z', payload: '\x1a' },
-      { label: '^A', payload: '\x01' },
-      { label: '^E', payload: '\x05' },
-      { label: '^U', payload: '\x15' },
       { label: '^O', payload: '\x0f' },
       { label: '^J', payload: '\x0a' }
     ]
@@ -74,9 +74,6 @@ export const QUICK_GROUPS: QuickGroup[] = [
       { label: '$', payload: '$' },
       { label: '&', payload: '&' },
       { label: '*', payload: '*' },
-      { label: ';', payload: ';' },
-      { label: "'", payload: "'" },
-      { label: '"', payload: '"' },
       { label: '\\', payload: '\\' }
     ]
   }
