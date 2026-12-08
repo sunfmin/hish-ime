@@ -9,7 +9,6 @@ import { QUICK_GROUPS, QuickButton, QuickGroup } from '../inputmethod/KeyData';
 const BG_PANEL = '#E3E4E6';
 const BG_KEY = '#FFFFFF';
 const BG_FN = '#BCC1C7';
-const BG_PILL = '#D7D8DA';
 const BG_VOICE_REC = '#E84026';
 const KEY_SHADOW = '#92929A';
 const HANDLE = '#B2B3B5';
@@ -23,7 +22,6 @@ const KEY_RADIUS = 5;
 const COL_GAP = 5;
 const LABEL_FP = 18;
 const ICON_FP = 22;
-const PILL_H = 30;
 // A vertical swipe on the keys scrolls the terminal: one wheel report (tmux
 // scrolls 5 lines for each) per this many vp of finger travel.
 const SCROLL_STEP_VP = 30;
@@ -352,21 +350,11 @@ struct Keyboard {
           .layoutWeight(1)
           .onClick(() => { this.lettersMode = true; })
 
-        // 收起 folds the keyboard to one row. A grey pill, so it does not read as
-        // one more group tab.
+        // Fold to one row: an icon, styled like the float / dock toggle beside it.
         Row() {
-          Row({ space: 2 }) {
-            SymbolGlyph($r('sys.symbol.chevron_down'))
-              .fontSize(14)
-              .fontColor([FG_PRIMARY])
-            Text('收起')
-              .fontSize(14)
-              .fontColor(FG_PRIMARY)
-          }
-          .height(PILL_H)
-          .padding({ left: 8, right: 10 })
-          .borderRadius(PILL_H / 2)
-          .backgroundColor(BG_PILL)
+          SymbolGlyph($r('sys.symbol.chevron_down'))
+            .fontSize(ICON_FP - 2)
+            .fontColor([FG_SECONDARY])
         }
         .height(this.layout().keyH)
         .layoutWeight(1)
