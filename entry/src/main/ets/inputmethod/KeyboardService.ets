@@ -14,13 +14,33 @@ const CLIENT_GAP_MS = 30;
 const WHEEL_FLUSH_MS = 150;
 const WHEEL_MAX_PER_SEND = 6;
 
+// Expanded panel layout, in vp. The page (Keyboard.ets) lays out a header and
+// five key rows with these sizes; the window height is derived from the same
+// numbers so the two cannot drift apart.
+export interface PanelLayout {
+  keyH: number;
+  rowGap: number;
+  padBottom: number;
+}
+export const PANEL_HEADER_H_VP = 30;
+export const PANEL_PAD_TOP_VP = 4;
+const KEY_ROWS = 5; // tabs + 3 key rows + bottom row; each is one gap below the one above
+// Floating follows the system keyboard; docked is compacter, as it spans the
+// full width and takes screen height from the terminal.
+export const FLOAT_LAYOUT: PanelLayout = { keyH: 43, rowGap: 13, padBottom: 10 };
+export const DOCKED_LAYOUT: PanelLayout = { keyH: 38, rowGap: 8, padBottom: 12 };
+
+function expandedHeightVp(l: PanelLayout): number {
+  return PANEL_PAD_TOP_VP + PANEL_HEADER_H_VP + KEY_ROWS * (l.rowGap + l.keyH) + l.padBottom;
+}
+
 // Docked (FLG_FIXED) heights in vp
-export const DOCKED_EXPANDED_H_VP = 334;
+export const DOCKED_EXPANDED_H_VP = expandedHeightVp(DOCKED_LAYOUT);
 export const DOCKED_COLLAPSED_H_VP = 72;
 
 // Floating (FLG_FLOATING) dimensions in vp
 export const FLOAT_WIDTH_VP = 490;
-export const FLOAT_EXPANDED_H_VP = 324;
+export const FLOAT_EXPANDED_H_VP = expandedHeightVp(FLOAT_LAYOUT);
 export const FLOAT_COLLAPSED_H_VP = 96;
 
 export class KeyboardService {

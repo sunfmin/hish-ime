@@ -1,10 +1,11 @@
-import { keyboardService } from '../inputmethod/KeyboardService';
+import { DOCKED_LAYOUT, FLOAT_LAYOUT, keyboardService, PANEL_HEADER_H_VP, PANEL_PAD_TOP_VP, PanelLayout } from '../inputmethod/KeyboardService';
 import { voiceService } from '../inputmethod/VoiceService';
 import { QUICK_GROUPS, QuickButton, QuickGroup } from '../inputmethod/KeyData';
 
 // Look and size follow the system (Huawei) keyboard on the MatePad, measured from
 // screenshots at density 2.375: light panel, white character keys, grey function
-// keys, 43vp keys with 5vp radius and a 1vp bottom shadow, 5vp column gap, 13vp row gap.
+// keys, 5vp key radius, a 1vp bottom shadow and a 5vp column gap. Key height and row gap
+// come from the floating / docked PanelLayout (KeyboardService).
 const BG_PANEL = '#E3E4E6';
 const BG_KEY = '#FFFFFF';
 const BG_FN = '#BCC1C7';
@@ -18,13 +19,11 @@ const FG_ACCENT = '#0A59F7';
 const FG_DANGER = '#E84026';
 const FG_ON_COLOR = '#FFFFFF';
 
-const KEY_H = 43;
 const KEY_RADIUS = 5;
 const COL_GAP = 5;
-const ROW_GAP = 13;
 const LABEL_FP = 18;
 const ICON_FP = 22;
-const HEADER_H = 30;
+const HEADER_H = PANEL_HEADER_H_VP;
 const HEADER_BUTTON = 25;
 // A vertical swipe on the keys scrolls the terminal: one wheel report (tmux
 // scrolls 5 lines for each) per this many vp of finger travel.
@@ -35,6 +34,10 @@ const SCROLL_STEP_VP = 30;
 struct Keyboard {
   @State collapsed: boolean = false;
   @State floating: boolean = keyboardService.isFloating();
+
+  private layout(): PanelLayout {
+    return this.floating ? FLOAT_LAYOUT : DOCKED_LAYOUT;
+  }
   @State activeGroupIdx: number = 0;
   @State voiceListening: boolean = false;
   @State voiceStatus: string = '';
@@ -200,7 +203,7 @@ struct Keyboard {
     .backgroundColor(bg)
     .borderRadius(KEY_RADIUS)
     .shadow({ radius: 0, color: KEY_SHADOW, offsetX: 0, offsetY: 1 })
-    .height(KEY_H)
+    .height(this.layout().keyH)
     .padding({ left: 2, right: 2 })
     .layoutWeight(1)
     .onClick(() => onTap())
@@ -216,7 +219,7 @@ struct Keyboard {
     .backgroundColor(bg)
     .borderRadius(KEY_RADIUS)
     .shadow({ radius: 0, color: KEY_SHADOW, offsetX: 0, offsetY: 1 })
-    .height(KEY_H)
+    .height(this.layout().keyH)
     .layoutWeight(1)
     .onClick(() => onTap())
   }
@@ -242,7 +245,7 @@ struct Keyboard {
     .backgroundColor(this.voiceListening ? BG_VOICE_REC : BG_KEY)
     .borderRadius(KEY_RADIUS)
     .shadow({ radius: 0, color: KEY_SHADOW, offsetX: 0, offsetY: 1 })
-    .height(KEY_H)
+    .height(this.layout().keyH)
     .layoutWeight(weight)
     .onTouch((e: TouchEvent) => { this.handleVoiceTouch(e); })
   }
@@ -277,7 +280,7 @@ struct Keyboard {
 
   @Builder
   ExpandedKeyboard() {
-    Column({ space: ROW_GAP }) {
+    Column({ space: this.layout().rowGap }) {
       this.DragHandleBar()
 
       // Row 0, like the system keyboard's toolbar: plain text tabs for the 5 quick
@@ -289,7 +292,7 @@ struct Keyboard {
             .fontWeight(idx === this.activeGroupIdx ? FontWeight.Bold : FontWeight.Normal)
             .fontColor(idx === this.activeGroupIdx ? FG_ACCENT : FG_SECONDARY)
             .textAlign(TextAlign.Center)
-            .height(KEY_H)
+            .height(this.layout().keyH)
             .layoutWeight(1)
             .onClick(() => { this.activeGroupIdx = idx; })
         }, (group: QuickGroup) => group.id)
@@ -298,7 +301,7 @@ struct Keyboard {
           .fontSize(16)
           .fontColor(FG_SECONDARY)
           .textAlign(TextAlign.Center)
-          .height(KEY_H)
+          .height(this.layout().keyH)
           .layoutWeight(1)
           .onClick(() => { this.toggleCollapsed(); })
         Row() {
@@ -306,7 +309,7 @@ struct Keyboard {
             .fontSize(ICON_FP)
             .fontColor([FG_SECONDARY])
         }
-        .height(KEY_H)
+        .height(this.layout().keyH)
         .layoutWeight(1)
         .justifyContent(FlexAlign.Center)
         .onClick(() => { keyboardService.hideKeyboard(); })
@@ -362,8 +365,8 @@ struct Keyboard {
     .padding({
       left: 12,
       right: 12,
-      top: 4,
-      bottom: this.floating ? 10 : 20
+      top: PANEL_PAD_TOP_VP,
+      bottom: this.layout().padBottom
     })
   }
 
