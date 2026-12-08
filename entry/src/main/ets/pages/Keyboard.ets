@@ -177,11 +177,9 @@ struct Keyboard {
       .justifyContent(FlexAlign.Center)
       .onTouch((e: TouchEvent) => { this.handleDragTouch(e); })
 
-      Row() {
-        this.HeaderButton($r('sys.symbol.keyboard_badge_globe'), () => { keyboardService.switchToNextInputMethod(); })
-      }
-      .layoutWeight(1)
-      .justifyContent(FlexAlign.End)
+      // Right third left empty, so the handle stays centred.
+      Row()
+        .layoutWeight(1)
     }
     .width('100%')
     .height(HEADER_H)
@@ -297,13 +295,26 @@ struct Keyboard {
             .onClick(() => { this.activeGroupIdx = idx; })
         }, (group: QuickGroup) => group.id)
 
-        Text('收起')
-          .fontSize(16)
-          .fontColor(FG_SECONDARY)
-          .textAlign(TextAlign.Center)
-          .height(this.layout().keyH)
-          .layoutWeight(1)
-          .onClick(() => { this.toggleCollapsed(); })
+        // 收起 folds the keyboard to one row. A grey pill, so it does not read as
+        // one more group tab.
+        Row() {
+          Row({ space: 2 }) {
+            SymbolGlyph($r('sys.symbol.chevron_down'))
+              .fontSize(14)
+              .fontColor([FG_PRIMARY])
+            Text('收起')
+              .fontSize(14)
+              .fontColor(FG_PRIMARY)
+          }
+          .height(HEADER_BUTTON + 5)
+          .padding({ left: 8, right: 10 })
+          .borderRadius((HEADER_BUTTON + 5) / 2)
+          .backgroundColor(BG_HEADER_BUTTON)
+        }
+        .height(this.layout().keyH)
+        .layoutWeight(1)
+        .justifyContent(FlexAlign.Center)
+        .onClick(() => { this.toggleCollapsed(); })
         Row() {
           SymbolGlyph($r('sys.symbol.chevron_down'))
             .fontSize(ICON_FP)
@@ -351,10 +362,12 @@ struct Keyboard {
       .width('100%')
 
       // Row 4: System voice (hand off to the system keyboard) + offline hold-to-talk
-      // bar (4 cols) + Backspace + Enter, aligned to the 7-column grid
+      // bar (3 cols) + Backspace + Enter, aligned to the 7-column grid
       Row({ space: COL_GAP }) {
         this.TextKey('系统语音', BG_FN, FG_PRIMARY, () => { keyboardService.switchToSystemInputMethod(); })
-        this.VoiceKey(4)
+        // Next input method: where the system keyboard has its globe key.
+        this.IconKey($r('sys.symbol.keyboard_badge_globe'), BG_FN, () => { keyboardService.switchToNextInputMethod(); })
+        this.VoiceKey(3)
         this.IconKey($r('sys.symbol.delete_left'), BG_FN, () => { keyboardService.deleteForward(); })
         this.IconKey($r('sys.symbol.return_down_left'), BG_FN, () => { keyboardService.sendEnter(); })
       }
