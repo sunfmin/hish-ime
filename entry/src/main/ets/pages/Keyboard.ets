@@ -123,6 +123,16 @@ struct Keyboard {
       .alignItems(VerticalAlign.Center)
       .onTouch((e: TouchEvent) => { this.handleDragTouch(e); })
 
+      Button('🌐 切换', { type: ButtonType.Normal, stateEffect: true })
+        .fontSize(12)
+        .fontColor(FG_MUTED)
+        .backgroundColor(BG_TAB_IDLE)
+        .borderRadius(6)
+        .height(24)
+        .padding({ left: 10, right: 10 })
+        .margin({ right: 6 })
+        .onClick(() => { keyboardService.switchToNextInputMethod(); })
+
       Button(this.floating ? '停靠' : '悬浮', { type: ButtonType.Normal, stateEffect: true })
         .fontSize(12)
         .fontColor(FG_MUTED)

@@ -1,4 +1,4 @@
-import { inputMethodEngine, InputMethodExtensionContext } from '@kit.IMEKit';
+import { inputMethod, inputMethodEngine, InputMethodExtensionContext } from '@kit.IMEKit';
 import { display } from '@kit.ArkUI';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { BusinessError } from '@kit.BasicServicesKit';
@@ -308,6 +308,30 @@ export class KeyboardService {
     this.inputClient.moveCursor(direction).catch((err: BusinessError) => {
       hilog.error(DOMAIN, TAG, 'moveCursor failed: %{public}d %{public}s', err.code, err.message);
     });
+  }
+
+  // Switch to the next enabled input method (wrapping around), so the user can
+  // leave this keyboard without going through Settings. The framework only lets
+  // the current input method call switchInputMethod, which is us.
+  async switchToNextInputMethod(): Promise<void> {
+    try {
+      const current = inputMethod.getCurrentInputMethod();
+      const enabled = await inputMethod.getSetting().getInputMethods(true);
+      if (!enabled.some((p: inputMethod.InputMethodProperty) => p.name !== current.name)) {
+        hilog.warn(DOMAIN, TAG, 'switchToNextInputMethod: no other enabled input method');
+        return;
+      }
+      // Stable order, so repeated taps cycle through every enabled input method.
+      enabled.sort((a: inputMethod.InputMethodProperty, b: inputMethod.InputMethodProperty) =>
+        a.name.localeCompare(b.name));
+      const idx = enabled.findIndex((p: inputMethod.InputMethodProperty) => p.name === current.name);
+      const target = enabled[(idx + 1) % enabled.length];
+      hilog.info(DOMAIN, TAG, 'switchToNextInputMethod: %{public}s -> %{public}s', current.name, target.name);
+      await inputMethod.switchInputMethod(target);
+    } catch (e) {
+      const err = e as BusinessError;
+      hilog.error(DOMAIN, TAG, 'switchToNextInputMethod failed: %{public}d %{public}s', err.code, err.message);
+    }
   }
 
   hideKeyboard(): void {
