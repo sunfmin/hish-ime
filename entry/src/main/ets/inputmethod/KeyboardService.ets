@@ -9,10 +9,10 @@ const TAG = 'HishIME';
 // SGR mouse-wheel reports at cell 1,1 (button 64 = up, 65 = down).
 const WHEEL_UP = '\x1b[<64;1;1M';
 const WHEEL_DOWN = '\x1b[<65;1;1M';
-// See enqueue/caretToEnd.
+// See enqueue / scrollWheel.
 const CLIENT_GAP_MS = 30;
-const FORWARD_CHUNK = 4096;
-const FORWARD_LIMIT = 1 << 20;
+const WHEEL_FLUSH_MS = 150;
+const WHEEL_MAX_PER_SEND = 6;
 
 // Docked (FLG_FIXED) heights in vp
 export const DOCKED_EXPANDED_H_VP = 334;
@@ -276,14 +276,16 @@ export class KeyboardService {
 
   // HiSH's terminal (xterm.js) does not take our text as it comes: it diffs its
   // hidden textarea, sending newValue.replace(oldValue, '') once its own
-  // setTimeout(0) runs. Two rules keep that diff equal to what we sent:
-  // - Text must land at the end of the field. If the caret sits mid-field
-  //   (another IME, e.g. the system one used for voice, can leave it there),
-  //   oldValue is no longer a substring and xterm re-sends the whole field,
-  //   replaying every earlier key and wheel event. So the caret goes to the end
-  //   before each insert.
+  // setTimeout(0) runs, and the textarea is only emptied on blur or a real
+  // Enter / Ctrl-C keydown, so everything we insert piles up in it.
   // - One client call at a time, with a gap, or xterm folds two of them into
   //   one diff and sends the second twice. So every call goes through a queue.
+  // - If an insert ever lands mid-field, xterm re-sends the whole field,
+  //   replaying every earlier key and wheel event (seen: a 4159-byte field,
+  //   314 wheel events, re-sent on each key; tmux then needed minutes of CPU).
+  //   We cannot move HiSH's caret (selectByRange does nothing in ArkWeb), so
+  //   keep the field small: scrolling is coalesced and capped, and Enter is a
+  //   real key event, which makes xterm empty the field.
   private queue: Promise<void> = Promise.resolve();
 
   private enqueue(what: string, op: (client: inputMethodEngine.InputClient) => Promise<void>): void {
@@ -299,26 +301,8 @@ export class KeyboardService {
       .then(() => new Promise<void>((resolve) => setTimeout(resolve, CLIENT_GAP_MS)));
   }
 
-  private async caretToEnd(client: inputMethodEngine.InputClient): Promise<void> {
-    let after = 0;
-    for (;;) {
-      const chunk = await client.getForward(FORWARD_CHUNK);
-      after += chunk.length;
-      if (chunk.length < FORWARD_CHUNK || after >= FORWARD_LIMIT) {
-        break;
-      }
-    }
-    if (after === 0) {
-      return;
-    }
-    const at = await client.getTextIndexAtCursor();
-    await client.selectByRange({ start: at + after, end: at + after });
-    hilog.info(DOMAIN, TAG, 'caret was %{public}d chars before the end; moved it to the end', after);
-  }
-
   private send(what: string, text: string): void {
     this.enqueue(what, async (client) => {
-      await this.caretToEnd(client);
       await client.insertText(text);
     });
   }
@@ -327,10 +311,34 @@ export class KeyboardService {
   // 65 = down) at cell 1,1. HiSH swallows finger swipes, but passes these bytes
   // on like any other input; tmux (mouse on) turns a wheel-up into copy mode on
   // the pane under the pointer and leaves it again at the bottom.
+  // A frantic swipe asks for dozens of steps a second; each wheel event costs
+  // tmux a full copy-mode redraw on the slow VM and ten characters in HiSH's
+  // field. So steps are summed and sent at most every WHEEL_FLUSH_MS, at most
+  // WHEEL_MAX_PER_SEND at a time; the rest of a burst is dropped.
+  private pendingWheel: number = 0; // > 0 up, < 0 down
+  private wheelTimer: number | undefined = undefined;
+
   scrollWheel(up: boolean, count: number): void {
     if (count <= 0) {
       return;
     }
+    this.pendingWheel += up ? count : -count;
+    if (this.wheelTimer === undefined) {
+      this.flushWheel();
+      this.wheelTimer = setInterval(() => this.flushWheel(), WHEEL_FLUSH_MS);
+    }
+  }
+
+  private flushWheel(): void {
+    const net = Math.max(-WHEEL_MAX_PER_SEND, Math.min(WHEEL_MAX_PER_SEND, this.pendingWheel));
+    this.pendingWheel = 0;
+    if (net === 0) {
+      clearInterval(this.wheelTimer);
+      this.wheelTimer = undefined;
+      return;
+    }
+    const up = net > 0;
+    const count = Math.abs(net);
     this.scrolledUp = up ? this.scrolledUp + count : Math.max(0, this.scrolledUp - count);
     this.send('scrollWheel', (up ? WHEEL_UP : WHEEL_DOWN).repeat(count));
   }
@@ -340,6 +348,7 @@ export class KeyboardService {
   // program. Two extra wheel-downs cover tmux's own rounding; outside copy mode
   // tmux discards a wheel-down, so they are harmless.
   private leaveScrollback(): string {
+    this.pendingWheel = 0;
     if (this.scrolledUp === 0) {
       return '';
     }
@@ -352,8 +361,16 @@ export class KeyboardService {
     this.send('insertText', this.leaveScrollback() + text);
   }
 
+  // A real Enter key event, not '\r' text: xterm sends '\r' for it and also
+  // empties its field (see enqueue).
   sendEnter(): void {
-    this.send('sendEnter', this.leaveScrollback() + '\r');
+    const exit = this.leaveScrollback();
+    if (exit) {
+      this.send('leaveScrollback', exit);
+    }
+    this.enqueue('sendEnter', async (client) => {
+      await client.sendKeyFunction(inputMethodEngine.ENTER_KEY_TYPE_UNSPECIFIED);
+    });
   }
 
   sendCommand(cmd: string, withEnter: boolean): void {
