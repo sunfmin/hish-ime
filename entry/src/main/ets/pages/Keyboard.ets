@@ -347,9 +347,11 @@ struct Keyboard {
       }
       .width('100%')
 
-      // Row 4: Voice bar (5 cols) + Backspace + Enter, aligned to the 7-column grid
+      // Row 4: System voice (hand off to the system keyboard) + offline hold-to-talk
+      // bar (4 cols) + Backspace + Enter, aligned to the 7-column grid
       Row({ space: COL_GAP }) {
-        this.VoiceKey(5)
+        this.TextKey('系统语音', BG_FN, FG_PRIMARY, () => { keyboardService.switchToSystemInputMethod(); })
+        this.VoiceKey(4)
         this.IconKey($r('sys.symbol.delete_left'), BG_FN, () => { keyboardService.deleteForward(); })
         this.IconKey($r('sys.symbol.return_down_left'), BG_FN, () => { keyboardService.sendEnter(); })
       }
