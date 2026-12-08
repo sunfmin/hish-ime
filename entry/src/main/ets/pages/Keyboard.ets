@@ -38,6 +38,10 @@ struct Keyboard {
     return this.floating ? FLOAT_LAYOUT : DOCKED_LAYOUT;
   }
   @State activeGroupIdx: number = 0;
+  // ABC tab: the key rows become a QWERTY layout; any group tab switches back.
+  @State lettersMode: boolean = false;
+  // ⇧: the next letter is upper case.
+  @State shifted: boolean = false;
   @State voiceListening: boolean = false;
   @State voiceStatus: string = '';
   @State voicePreview: string = '';
@@ -241,6 +245,79 @@ struct Keyboard {
     .justifyContent(FlexAlign.Center)
   }
 
+  private groupActive(idx: number): boolean {
+    return !this.lettersMode && idx === this.activeGroupIdx;
+  }
+
+  private typeLetter(ch: string): void {
+    keyboardService.insertText(this.shifted ? ch.toUpperCase() : ch);
+    this.shifted = false;
+  }
+
+  @Builder
+  LetterKey(ch: string) {
+    this.TextKey(this.shifted ? ch.toUpperCase() : ch, BG_KEY, FG_PRIMARY, () => { this.typeLetter(ch); })
+  }
+
+  // QWERTY on the same four rows as the command keys, on a 10-column grid.
+  @Builder
+  LetterRows() {
+    Row({ space: COL_GAP }) {
+      ForEach(['q', 'w', 'e', 'r', 't', 'y', 'u', 'i', 'o', 'p'], (ch: string) => {
+        this.LetterKey(ch)
+      }, (ch: string) => ch)
+    }
+    .width('100%')
+
+    Row({ space: COL_GAP }) {
+      Blank().layoutWeight(0.5)
+      ForEach(['a', 's', 'd', 'f', 'g', 'h', 'j', 'k', 'l'], (ch: string) => {
+        this.LetterKey(ch)
+      }, (ch: string) => ch)
+      Blank().layoutWeight(0.5)
+    }
+    .width('100%')
+
+    Row({ space: COL_GAP }) {
+      Button({ type: ButtonType.Normal, stateEffect: true }) {
+        Text('⇧')
+          .fontSize(LABEL_FP)
+          .fontColor(this.shifted ? FG_ON_COLOR : FG_PRIMARY)
+      }
+      .backgroundColor(this.shifted ? FG_ACCENT : BG_FN)
+      .borderRadius(KEY_RADIUS)
+      .shadow({ radius: 0, color: KEY_SHADOW, offsetX: 0, offsetY: 1 })
+      .height(this.layout().keyH)
+      .layoutWeight(1.5)
+      .onClick(() => { this.shifted = !this.shifted; })
+      ForEach(['z', 'x', 'c', 'v', 'b', 'n', 'm'], (ch: string) => {
+        this.LetterKey(ch)
+      }, (ch: string) => ch)
+      Row() {
+        this.IconKey($r('sys.symbol.delete_left'), BG_FN, () => { keyboardService.deleteForward(); })
+      }
+      .layoutWeight(1.5)
+    }
+    .width('100%')
+
+    Row({ space: COL_GAP }) {
+      Row() {
+        this.IconKey($r('sys.symbol.worldclock'), BG_FN, () => { keyboardService.switchToNextInputMethod(); })
+      }
+      .layoutWeight(1.5)
+      this.VoiceKey(2.5)
+      Row() {
+        this.TextKey('空格', BG_KEY, FG_SECONDARY, () => { keyboardService.insertText(' '); })
+      }
+      .layoutWeight(4)
+      Row() {
+        this.IconKey($r('sys.symbol.return_down_left'), BG_FN, () => { keyboardService.sendEnter(); })
+      }
+      .layoutWeight(2)
+    }
+    .width('100%')
+  }
+
   @Builder
   ExpandedKeyboard() {
     Column({ space: this.layout().rowGap }) {
@@ -255,13 +332,25 @@ struct Keyboard {
         ForEach(QUICK_GROUPS, (group: QuickGroup, idx: number) => {
           Text(group.label)
             .fontSize(16)
-            .fontWeight(idx === this.activeGroupIdx ? FontWeight.Bold : FontWeight.Normal)
-            .fontColor(idx === this.activeGroupIdx ? FG_ACCENT : FG_SECONDARY)
+            .fontWeight(this.groupActive(idx) ? FontWeight.Bold : FontWeight.Normal)
+            .fontColor(this.groupActive(idx) ? FG_ACCENT : FG_SECONDARY)
             .textAlign(TextAlign.Center)
             .height(this.layout().keyH)
             .layoutWeight(1)
-            .onClick(() => { this.activeGroupIdx = idx; })
+            .onClick(() => {
+              this.activeGroupIdx = idx;
+              this.lettersMode = false;
+            })
         }, (group: QuickGroup) => group.id)
+
+        Text('ABC')
+          .fontSize(16)
+          .fontWeight(this.lettersMode ? FontWeight.Bold : FontWeight.Normal)
+          .fontColor(this.lettersMode ? FG_ACCENT : FG_SECONDARY)
+          .textAlign(TextAlign.Center)
+          .height(this.layout().keyH)
+          .layoutWeight(1)
+          .onClick(() => { this.lettersMode = true; })
 
         // 收起 folds the keyboard to one row. A grey pill, so it does not read as
         // one more group tab.
@@ -296,50 +385,54 @@ struct Keyboard {
       }
       .width('100%')
 
-      // Row 1: 7 quick-group keys
-      Row({ space: COL_GAP }) {
-        ForEach(QUICK_GROUPS[this.activeGroupIdx].buttons, (btn: QuickButton) => {
-          this.TextKey(btn.label, BG_KEY, FG_PRIMARY, () => {
-            keyboardService.sendCommand(btn.payload, btn.sendEnter === true);
-          })
-        }, (btn: QuickButton) => `${this.activeGroupIdx}_${btn.label}`)
-      }
-      .width('100%')
+      if (this.lettersMode) {
+        this.LetterRows()
+      } else {
+        // Row 1: 7 quick-group keys
+        Row({ space: COL_GAP }) {
+          ForEach(QUICK_GROUPS[this.activeGroupIdx].buttons, (btn: QuickButton) => {
+            this.TextKey(btn.label, BG_KEY, FG_PRIMARY, () => {
+              keyboardService.sendCommand(btn.payload, btn.sendEnter === true);
+            })
+          }, (btn: QuickButton) => `${this.activeGroupIdx}_${btn.label}`)
+        }
+        .width('100%')
 
-      // Row 2: 7 terminal control keys
-      Row({ space: COL_GAP }) {
-        this.TextKey('^C', BG_KEY, FG_DANGER, () => { keyboardService.insertText('\x03'); })
-        this.TextKey('Esc', BG_KEY, FG_PRIMARY, () => { keyboardService.insertText('\x1b'); })
-        this.TextKey('Tab', BG_KEY, FG_PRIMARY, () => { keyboardService.insertText('\t'); })
-        this.TextKey('S-Tab', BG_KEY, FG_PRIMARY, () => { keyboardService.insertText('\x1b[Z'); })
-        this.TextKey('PgUp', BG_KEY, FG_PRIMARY, () => { keyboardService.insertText('\x1b[5~'); })
-        this.TextKey('PgDn', BG_KEY, FG_PRIMARY, () => { keyboardService.insertText('\x1b[6~'); })
-        this.TextKey('|', BG_KEY, FG_PRIMARY, () => { keyboardService.insertText('|'); })
-      }
-      .width('100%')
+        // Row 2: 7 terminal control keys
+        Row({ space: COL_GAP }) {
+          this.TextKey('^C', BG_KEY, FG_DANGER, () => { keyboardService.insertText('\x03'); })
+          this.TextKey('Esc', BG_KEY, FG_PRIMARY, () => { keyboardService.insertText('\x1b'); })
+          this.TextKey('Tab', BG_KEY, FG_PRIMARY, () => { keyboardService.insertText('\t'); })
+          this.TextKey('S-Tab', BG_KEY, FG_PRIMARY, () => { keyboardService.insertText('\x1b[Z'); })
+          this.TextKey('PgUp', BG_KEY, FG_PRIMARY, () => { keyboardService.insertText('\x1b[5~'); })
+          this.TextKey('PgDn', BG_KEY, FG_PRIMARY, () => { keyboardService.insertText('\x1b[6~'); })
+          this.TextKey('|', BG_KEY, FG_PRIMARY, () => { keyboardService.insertText('|'); })
+        }
+        .width('100%')
 
-      // Row 3: 7 symbol & arrow keys
-      Row({ space: COL_GAP }) {
-        this.TextKey('~', BG_KEY, FG_PRIMARY, () => { keyboardService.insertText('~'); })
-        this.TextKey('/', BG_KEY, FG_PRIMARY, () => { keyboardService.insertText('/'); })
-        this.TextKey('-', BG_KEY, FG_PRIMARY, () => { keyboardService.insertText('-'); })
-        this.TextKey('←', BG_KEY, FG_PRIMARY, () => { keyboardService.moveCursor(3); })
-        this.TextKey('↑', BG_KEY, FG_PRIMARY, () => { keyboardService.moveCursor(1); })
-        this.TextKey('↓', BG_KEY, FG_PRIMARY, () => { keyboardService.moveCursor(2); })
-        this.TextKey('→', BG_KEY, FG_PRIMARY, () => { keyboardService.moveCursor(4); })
-      }
-      .width('100%')
+        // Row 3: 7 symbol & arrow keys
+        Row({ space: COL_GAP }) {
+          this.TextKey('~', BG_KEY, FG_PRIMARY, () => { keyboardService.insertText('~'); })
+          this.TextKey('/', BG_KEY, FG_PRIMARY, () => { keyboardService.insertText('/'); })
+          this.TextKey('-', BG_KEY, FG_PRIMARY, () => { keyboardService.insertText('-'); })
+          this.TextKey('←', BG_KEY, FG_PRIMARY, () => { keyboardService.moveCursor(3); })
+          this.TextKey('↑', BG_KEY, FG_PRIMARY, () => { keyboardService.moveCursor(1); })
+          this.TextKey('↓', BG_KEY, FG_PRIMARY, () => { keyboardService.moveCursor(2); })
+          this.TextKey('→', BG_KEY, FG_PRIMARY, () => { keyboardService.moveCursor(4); })
+        }
+        .width('100%')
 
-      // Row 4: System voice (hand off to the system keyboard) + offline hold-to-talk
-      // bar (4 cols) + Backspace + Enter, aligned to the 7-column grid
-      Row({ space: COL_GAP }) {
-        // Next input method: the system keyboard's globe key, same place, same icon.
-        this.IconKey($r('sys.symbol.worldclock'), BG_FN, () => { keyboardService.switchToNextInputMethod(); })
-        this.VoiceKey(4)
-        this.IconKey($r('sys.symbol.delete_left'), BG_FN, () => { keyboardService.deleteForward(); })
-        this.IconKey($r('sys.symbol.return_down_left'), BG_FN, () => { keyboardService.sendEnter(); })
+        // Row 4: System voice (hand off to the system keyboard) + offline hold-to-talk
+        // bar (4 cols) + Backspace + Enter, aligned to the 7-column grid
+        Row({ space: COL_GAP }) {
+          // Next input method: the system keyboard's globe key, same place, same icon.
+          this.IconKey($r('sys.symbol.worldclock'), BG_FN, () => { keyboardService.switchToNextInputMethod(); })
+          this.VoiceKey(4)
+          this.IconKey($r('sys.symbol.delete_left'), BG_FN, () => { keyboardService.deleteForward(); })
+          this.IconKey($r('sys.symbol.return_down_left'), BG_FN, () => { keyboardService.sendEnter(); })
+        }
+        .width('100%')
       }
-      .width('100%')
     }
     .width('100%')
     .height('100%')
