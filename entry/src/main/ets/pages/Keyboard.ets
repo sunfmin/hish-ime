@@ -2,21 +2,30 @@ import { keyboardService } from '../inputmethod/KeyboardService';
 import { voiceService } from '../inputmethod/VoiceService';
 import { QUICK_GROUPS, QuickButton, QuickGroup } from '../inputmethod/KeyData';
 
-const BG_PANEL = '#161B22';
-const BG_KEY = '#252A34';
-const BG_MOD = '#303746';
-const BG_QUICK = '#1E2633';
-const BG_ACTIVE = '#1F6FEB';
-const BG_VOICE_IDLE = '#1D4ED8';
-const BG_VOICE_REC = '#DC2626';
-const BG_ENTER = '#238636';
-const BG_TAB_IDLE = '#1F242D';
-const FG_PRIMARY = '#F0F6FC';
-const FG_MUTED = '#9BA4B5';
-const BORDER_FLOAT = '#3A4354';
+// Look and size follow the system (Huawei) keyboard on the MatePad, measured from
+// screenshots at density 2.375: light panel, white character keys, grey function
+// keys, 43vp keys with 5vp radius and a 1vp bottom shadow, 5vp column gap, 13vp row gap.
+const BG_PANEL = '#E3E4E6';
+const BG_KEY = '#FFFFFF';
+const BG_FN = '#BCC1C7';
+const BG_HEADER_BUTTON = '#D7D8DA';
+const BG_VOICE_REC = '#E84026';
+const KEY_SHADOW = '#92929A';
+const HANDLE = '#B2B3B5';
+const FG_PRIMARY = '#000000';
+const FG_SECONDARY = '#424345';
+const FG_ACCENT = '#0A59F7';
+const FG_DANGER = '#E84026';
+const FG_ON_COLOR = '#FFFFFF';
 
-const KEY_H = 44;
-const KEY_GAP = 6;
+const KEY_H = 43;
+const KEY_RADIUS = 5;
+const COL_GAP = 5;
+const ROW_GAP = 13;
+const LABEL_FP = 18;
+const ICON_FP = 22;
+const HEADER_H = 30;
+const HEADER_BUTTON = 25;
 
 @Entry
 @Component
@@ -107,191 +116,237 @@ struct Keyboard {
     return '按住说话';
   }
 
+  // Header, like the system keyboard's floating header: a round icon button with a
+  // caption on the left (dock / float), the drag handle in the middle, and a round
+  // icon button on the right (switch input method).
   @Builder
-  DragHandleBar() {
-    Row() {
-      Row() {
-        Column()
-          .width(64)
-          .height(5)
-          .borderRadius(3)
-          .backgroundColor('#8B949E')
-      }
-      .layoutWeight(1)
-      .height(30)
-      .justifyContent(FlexAlign.Center)
-      .alignItems(VerticalAlign.Center)
-      .onTouch((e: TouchEvent) => { this.handleDragTouch(e); })
-
-      Button('🌐 切换', { type: ButtonType.Normal, stateEffect: true })
-        .fontSize(12)
-        .fontColor(FG_MUTED)
-        .backgroundColor(BG_TAB_IDLE)
-        .borderRadius(6)
-        .height(24)
-        .padding({ left: 10, right: 10 })
-        .margin({ right: 6 })
-        .onClick(() => { keyboardService.switchToNextInputMethod(); })
-
-      Button(this.floating ? '停靠' : '悬浮', { type: ButtonType.Normal, stateEffect: true })
-        .fontSize(12)
-        .fontColor(FG_MUTED)
-        .backgroundColor(BG_TAB_IDLE)
-        .borderRadius(6)
-        .height(24)
-        .padding({ left: 10, right: 10 })
-        .onClick(() => { this.toggleFloating(); })
+  HeaderButton(icon: Resource, onTap: () => void) {
+    Button({ type: ButtonType.Circle, stateEffect: true }) {
+      SymbolGlyph(icon)
+        .fontSize(14)
+        .fontColor([FG_PRIMARY])
     }
-    .width('100%')
-    .padding({ left: 4, right: 2 })
-    .alignItems(VerticalAlign.Center)
+    .width(HEADER_BUTTON)
+    .height(HEADER_BUTTON)
+    .backgroundColor(BG_HEADER_BUTTON)
+    .onClick(() => onTap())
   }
 
   @Builder
-  UniformKey(label: string, bg: string, fg: string, fontVp: number, onTap: () => void) {
-    Button(label, { type: ButtonType.Normal, stateEffect: true })
-      .fontSize(fontVp)
-      .fontWeight(FontWeight.Medium)
-      .fontColor(fg)
-      .backgroundColor(bg)
-      .borderRadius(8)
-      .height(KEY_H)
-      .padding({ left: 2, right: 2 })
+  DragHandleBar() {
+    Row() {
+      Row({ space: 8 }) {
+        this.HeaderButton(
+          this.floating ? $r('sys.symbol.arrow_down_right_and_arrow_up_left')
+            : $r('sys.symbol.arrow_up_left_and_arrow_down_right'),
+          () => { this.toggleFloating(); })
+        Text(this.floating ? '停靠到底部' : '悬浮')
+          .fontSize(12)
+          .fontColor(FG_SECONDARY)
+          .onClick(() => { this.toggleFloating(); })
+      }
       .layoutWeight(1)
-      .onClick(() => onTap())
+
+      Row() {
+        Column()
+          .width(48)
+          .height(4)
+          .borderRadius(2)
+          .backgroundColor(HANDLE)
+      }
+      .layoutWeight(1)
+      .height(HEADER_H)
+      .justifyContent(FlexAlign.Center)
+      .onTouch((e: TouchEvent) => { this.handleDragTouch(e); })
+
+      Row() {
+        this.HeaderButton($r('sys.symbol.keyboard_badge_globe'), () => { keyboardService.switchToNextInputMethod(); })
+      }
+      .layoutWeight(1)
+      .justifyContent(FlexAlign.End)
+    }
+    .width('100%')
+    .height(HEADER_H)
+    .alignItems(VerticalAlign.Center)
+  }
+
+  // One grid cell. Character keys are white, function keys grey, both with the
+  // system keyboard's 1vp bottom shadow. Long labels shrink to fit.
+  @Builder
+  TextKey(label: string, bg: string, fg: string, onTap: () => void) {
+    Button({ type: ButtonType.Normal, stateEffect: true }) {
+      Text(label)
+        .fontColor(fg)
+        .maxFontSize(LABEL_FP)
+        .minFontSize(11)
+        .maxLines(1)
+        .textAlign(TextAlign.Center)
+    }
+    .backgroundColor(bg)
+    .borderRadius(KEY_RADIUS)
+    .shadow({ radius: 0, color: KEY_SHADOW, offsetX: 0, offsetY: 1 })
+    .height(KEY_H)
+    .padding({ left: 2, right: 2 })
+    .layoutWeight(1)
+    .onClick(() => onTap())
+  }
+
+  @Builder
+  IconKey(icon: Resource, bg: string, onTap: () => void) {
+    Button({ type: ButtonType.Normal, stateEffect: true }) {
+      SymbolGlyph(icon)
+        .fontSize(ICON_FP)
+        .fontColor([FG_PRIMARY])
+    }
+    .backgroundColor(bg)
+    .borderRadius(KEY_RADIUS)
+    .shadow({ radius: 0, color: KEY_SHADOW, offsetX: 0, offsetY: 1 })
+    .height(KEY_H)
+    .layoutWeight(1)
+    .onClick(() => onTap())
+  }
+
+  // Hold-to-talk bar, styled like the system keyboard's space bar.
+  @Builder
+  VoiceKey(weight: number) {
+    Button({ type: ButtonType.Normal, stateEffect: true }) {
+      Row({ space: 6 }) {
+        SymbolGlyph($r('sys.symbol.mic'))
+          .fontSize(18)
+          .fontColor([this.voiceListening ? FG_ON_COLOR : FG_PRIMARY])
+        Text(this.voiceButtonLabel())
+          .fontColor(this.voiceListening ? FG_ON_COLOR : FG_PRIMARY)
+          .maxFontSize(16)
+          .minFontSize(11)
+          .maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+      }
+      .justifyContent(FlexAlign.Center)
+      .padding({ left: 10, right: 10 })
+    }
+    .backgroundColor(this.voiceListening ? BG_VOICE_REC : BG_KEY)
+    .borderRadius(KEY_RADIUS)
+    .shadow({ radius: 0, color: KEY_SHADOW, offsetX: 0, offsetY: 1 })
+    .height(KEY_H)
+    .layoutWeight(weight)
+    .onTouch((e: TouchEvent) => { this.handleVoiceTouch(e); })
   }
 
   @Builder
   CollapsedBar() {
-    Column({ space: 4 }) {
+    Column({ space: 8 }) {
       if (this.floating) {
         this.DragHandleBar()
       }
-      // 7 uniform columns: ▲ | 按住说话(2 cols) | ^C | Esc | ⏎ | ×
-      Row({ space: KEY_GAP }) {
-        this.UniformKey('▲', BG_ACTIVE, FG_PRIMARY, 15, () => { this.toggleCollapsed(); })
-
-        Button(this.voiceListening ? '● 聆听中' : '按住说话', { type: ButtonType.Normal, stateEffect: true })
-          .fontSize(14)
-          .fontWeight(FontWeight.Bold)
-          .fontColor(FG_PRIMARY)
-          .backgroundColor(this.voiceListening ? BG_VOICE_REC : BG_VOICE_IDLE)
-          .borderRadius(8)
-          .height(KEY_H)
-          .layoutWeight(2)
-          .onTouch((e: TouchEvent) => { this.handleVoiceTouch(e); })
-
-        this.UniformKey('^C', BG_MOD, '#F87171', 14, () => { keyboardService.insertText('\x03'); })
-        this.UniformKey('Esc', BG_MOD, FG_PRIMARY, 14, () => { keyboardService.insertText('\x1b'); })
-        this.UniformKey('⏎', BG_ENTER, FG_PRIMARY, 17, () => { keyboardService.sendEnter(); })
-        this.UniformKey('×', BG_TAB_IDLE, FG_MUTED, 16, () => { keyboardService.hideKeyboard(); })
+      // 7 uniform columns: ▲ | 按住说话(2 cols) | ^C | Esc | ⏎ | hide
+      Row({ space: COL_GAP }) {
+        this.IconKey($r('sys.symbol.chevron_up'), BG_FN, () => { this.toggleCollapsed(); })
+        this.VoiceKey(2)
+        this.TextKey('^C', BG_KEY, FG_DANGER, () => { keyboardService.insertText('\x03'); })
+        this.TextKey('Esc', BG_KEY, FG_PRIMARY, () => { keyboardService.insertText('\x1b'); })
+        this.IconKey($r('sys.symbol.return_down_left'), BG_FN, () => { keyboardService.sendEnter(); })
+        this.IconKey($r('sys.symbol.chevron_down'), BG_FN, () => { keyboardService.hideKeyboard(); })
       }
       .width('100%')
     }
     .width('100%')
     .height('100%')
     .padding({
-      left: 8,
-      right: 8,
+      left: 12,
+      right: 12,
       top: this.floating ? 4 : 6,
-      bottom: this.floating ? 8 : 18
+      bottom: this.floating ? 10 : 18
     })
     .justifyContent(FlexAlign.Center)
   }
 
   @Builder
   ExpandedKeyboard() {
-    Column({ space: KEY_GAP }) {
+    Column({ space: ROW_GAP }) {
       this.DragHandleBar()
 
-      // Row 0: 7 identical keys (5 group tabs + Collapse + Hide)
-      Row({ space: KEY_GAP }) {
+      // Row 0, like the system keyboard's toolbar: plain text tabs for the 5 quick
+      // groups (the active one in the accent colour), then 收起 and the hide chevron.
+      Row({ space: COL_GAP }) {
         ForEach(QUICK_GROUPS, (group: QuickGroup, idx: number) => {
-          Button(group.label, { type: ButtonType.Normal, stateEffect: true })
-            .fontSize(13)
-            .fontWeight(idx === this.activeGroupIdx ? FontWeight.Bold : FontWeight.Medium)
-            .fontColor(idx === this.activeGroupIdx ? FG_PRIMARY : FG_MUTED)
-            .backgroundColor(idx === this.activeGroupIdx ? BG_ACTIVE : BG_TAB_IDLE)
-            .borderRadius(8)
+          Text(group.label)
+            .fontSize(16)
+            .fontWeight(idx === this.activeGroupIdx ? FontWeight.Bold : FontWeight.Normal)
+            .fontColor(idx === this.activeGroupIdx ? FG_ACCENT : FG_SECONDARY)
+            .textAlign(TextAlign.Center)
             .height(KEY_H)
-            .padding({ left: 2, right: 2 })
             .layoutWeight(1)
             .onClick(() => { this.activeGroupIdx = idx; })
         }, (group: QuickGroup) => group.id)
 
-        this.UniformKey('收起', BG_MOD, FG_PRIMARY, 13, () => { this.toggleCollapsed(); })
-        this.UniformKey('隐藏', BG_TAB_IDLE, FG_MUTED, 13, () => { keyboardService.hideKeyboard(); })
+        Text('收起')
+          .fontSize(16)
+          .fontColor(FG_SECONDARY)
+          .textAlign(TextAlign.Center)
+          .height(KEY_H)
+          .layoutWeight(1)
+          .onClick(() => { this.toggleCollapsed(); })
+        Row() {
+          SymbolGlyph($r('sys.symbol.chevron_down'))
+            .fontSize(ICON_FP)
+            .fontColor([FG_SECONDARY])
+        }
+        .height(KEY_H)
+        .layoutWeight(1)
+        .justifyContent(FlexAlign.Center)
+        .onClick(() => { keyboardService.hideKeyboard(); })
       }
       .width('100%')
 
-      // Row 1: 7 identical quick-group keys
-      Row({ space: KEY_GAP }) {
+      // Row 1: 7 quick-group keys
+      Row({ space: COL_GAP }) {
         ForEach(QUICK_GROUPS[this.activeGroupIdx].buttons, (btn: QuickButton) => {
-          Button(btn.label, { type: ButtonType.Normal, stateEffect: true })
-            .fontSize(13)
-            .fontWeight(FontWeight.Medium)
-            .fontColor(FG_PRIMARY)
-            .backgroundColor(BG_QUICK)
-            .borderRadius(8)
-            .height(KEY_H)
-            .padding({ left: 2, right: 2 })
-            .layoutWeight(1)
-            .onClick(() => {
-              keyboardService.sendCommand(btn.payload, btn.sendEnter === true);
-            })
+          this.TextKey(btn.label, BG_KEY, FG_PRIMARY, () => {
+            keyboardService.sendCommand(btn.payload, btn.sendEnter === true);
+          })
         }, (btn: QuickButton) => `${this.activeGroupIdx}_${btn.label}`)
       }
       .width('100%')
 
-      // Row 2: 7 identical terminal control keys
-      Row({ space: KEY_GAP }) {
-        this.UniformKey('^C', BG_MOD, '#F87171', 14, () => { keyboardService.insertText('\x03'); })
-        this.UniformKey('Esc', BG_MOD, FG_PRIMARY, 14, () => { keyboardService.insertText('\x1b'); })
-        this.UniformKey('Tab', BG_MOD, FG_PRIMARY, 14, () => { keyboardService.insertText('\t'); })
-        this.UniformKey('S-Tab', BG_MOD, FG_PRIMARY, 13, () => { keyboardService.insertText('\x1b[Z'); })
-        this.UniformKey('PgUp', BG_MOD, FG_PRIMARY, 13, () => { keyboardService.insertText('\x1b[5~'); })
-        this.UniformKey('PgDn', BG_MOD, FG_PRIMARY, 13, () => { keyboardService.insertText('\x1b[6~'); })
-        this.UniformKey('|', BG_KEY, FG_PRIMARY, 16, () => { keyboardService.insertText('|'); })
+      // Row 2: 7 terminal control keys
+      Row({ space: COL_GAP }) {
+        this.TextKey('^C', BG_KEY, FG_DANGER, () => { keyboardService.insertText('\x03'); })
+        this.TextKey('Esc', BG_KEY, FG_PRIMARY, () => { keyboardService.insertText('\x1b'); })
+        this.TextKey('Tab', BG_KEY, FG_PRIMARY, () => { keyboardService.insertText('\t'); })
+        this.TextKey('S-Tab', BG_KEY, FG_PRIMARY, () => { keyboardService.insertText('\x1b[Z'); })
+        this.TextKey('PgUp', BG_KEY, FG_PRIMARY, () => { keyboardService.insertText('\x1b[5~'); })
+        this.TextKey('PgDn', BG_KEY, FG_PRIMARY, () => { keyboardService.insertText('\x1b[6~'); })
+        this.TextKey('|', BG_KEY, FG_PRIMARY, () => { keyboardService.insertText('|'); })
       }
       .width('100%')
 
-      // Row 3: 7 identical symbol & arrow keys
-      Row({ space: KEY_GAP }) {
-        this.UniformKey('~', BG_KEY, FG_PRIMARY, 16, () => { keyboardService.insertText('~'); })
-        this.UniformKey('/', BG_KEY, FG_PRIMARY, 16, () => { keyboardService.insertText('/'); })
-        this.UniformKey('-', BG_KEY, FG_PRIMARY, 16, () => { keyboardService.insertText('-'); })
-        this.UniformKey('←', BG_MOD, FG_PRIMARY, 18, () => { keyboardService.moveCursor(3); })
-        this.UniformKey('↑', BG_MOD, FG_PRIMARY, 18, () => { keyboardService.moveCursor(1); })
-        this.UniformKey('↓', BG_MOD, FG_PRIMARY, 18, () => { keyboardService.moveCursor(2); })
-        this.UniformKey('→', BG_MOD, FG_PRIMARY, 18, () => { keyboardService.moveCursor(4); })
+      // Row 3: 7 symbol & arrow keys
+      Row({ space: COL_GAP }) {
+        this.TextKey('~', BG_KEY, FG_PRIMARY, () => { keyboardService.insertText('~'); })
+        this.TextKey('/', BG_KEY, FG_PRIMARY, () => { keyboardService.insertText('/'); })
+        this.TextKey('-', BG_KEY, FG_PRIMARY, () => { keyboardService.insertText('-'); })
+        this.TextKey('←', BG_KEY, FG_PRIMARY, () => { keyboardService.moveCursor(3); })
+        this.TextKey('↑', BG_KEY, FG_PRIMARY, () => { keyboardService.moveCursor(1); })
+        this.TextKey('↓', BG_KEY, FG_PRIMARY, () => { keyboardService.moveCursor(2); })
+        this.TextKey('→', BG_KEY, FG_PRIMARY, () => { keyboardService.moveCursor(4); })
       }
       .width('100%')
 
-      // Row 4: Voice button (5 cols) + Backspace (1 col) + Enter (1 col), aligned to the 7-column grid
-      Row({ space: KEY_GAP }) {
-        Button(this.voiceButtonLabel(), { type: ButtonType.Normal, stateEffect: true })
-          .fontSize(this.voicePreview.length > 0 ? 14 : 16)
-          .fontWeight(FontWeight.Bold)
-          .fontColor(FG_PRIMARY)
-          .backgroundColor(this.voiceListening ? BG_VOICE_REC : BG_VOICE_IDLE)
-          .borderRadius(8)
-          .height(KEY_H)
-          .padding({ left: 10, right: 10 })
-          .layoutWeight(5)
-          .onTouch((e: TouchEvent) => { this.handleVoiceTouch(e); })
-
-        this.UniformKey('⌫', BG_MOD, FG_PRIMARY, 18, () => { keyboardService.deleteForward(); })
-        this.UniformKey('⏎', BG_ENTER, FG_PRIMARY, 18, () => { keyboardService.sendEnter(); })
+      // Row 4: Voice bar (5 cols) + Backspace + Enter, aligned to the 7-column grid
+      Row({ space: COL_GAP }) {
+        this.VoiceKey(5)
+        this.IconKey($r('sys.symbol.delete_left'), BG_FN, () => { keyboardService.deleteForward(); })
+        this.IconKey($r('sys.symbol.return_down_left'), BG_FN, () => { keyboardService.sendEnter(); })
       }
       .width('100%')
     }
     .width('100%')
     .height('100%')
     .padding({
-      left: 8,
-      right: 8,
+      left: 12,
+      right: 12,
       top: 4,
-      bottom: this.floating ? 8 : 20
+      bottom: this.floating ? 10 : 20
     })
   }
 
@@ -307,7 +362,6 @@ struct Keyboard {
     .height('100%')
     .backgroundColor(BG_PANEL)
     .borderRadius(this.floating ? 16 : 0)
-    .border(this.floating ? { width: 1, color: BORDER_FLOAT } : { width: 0 })
     .clip(true)
   }
 }

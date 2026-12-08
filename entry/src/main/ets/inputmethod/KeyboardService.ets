@@ -8,13 +8,13 @@ const DOMAIN = 0x0001;
 const TAG = 'HishIME';
 
 // Docked (FLG_FIXED) heights in vp
-export const DOCKED_EXPANDED_H_VP = 304;
+export const DOCKED_EXPANDED_H_VP = 334;
 export const DOCKED_COLLAPSED_H_VP = 72;
 
 // Floating (FLG_FLOATING) dimensions in vp
 export const FLOAT_WIDTH_VP = 490;
-export const FLOAT_EXPANDED_H_VP = 304;
-export const FLOAT_COLLAPSED_H_VP = 92;
+export const FLOAT_EXPANDED_H_VP = 324;
+export const FLOAT_COLLAPSED_H_VP = 96;
 
 export class KeyboardService {
   private inputMethodAbility: inputMethodEngine.InputMethodAbility = inputMethodEngine.getInputMethodAbility();
