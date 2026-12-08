@@ -7,9 +7,14 @@ import { voiceService } from './VoiceService';
 const DOMAIN = 0x0001;
 const TAG = 'HishIME';
 
-// Panel heights in vp (converted to px via display.densityPixels)
-export const EXPANDED_HEIGHT_VP = 248;
-export const COLLAPSED_HEIGHT_VP = 72;
+// Docked (FLG_FIXED) heights in vp
+export const DOCKED_EXPANDED_H_VP = 252;
+export const DOCKED_COLLAPSED_H_VP = 72;
+
+// Floating (FLG_FLOATING) dimensions in vp
+export const FLOAT_WIDTH_VP = 468;
+export const FLOAT_EXPANDED_H_VP = 276;
+export const FLOAT_COLLAPSED_H_VP = 92;
 
 export class KeyboardService {
   private inputMethodAbility: inputMethodEngine.InputMethodAbility = inputMethodEngine.getInputMethodAbility();
@@ -17,12 +22,79 @@ export class KeyboardService {
   private keyboardController: inputMethodEngine.KeyboardController | undefined = undefined;
   private panel: inputMethodEngine.Panel | undefined = undefined;
   private context: InputMethodExtensionContext | undefined = undefined;
+
   private collapsed: boolean = false;
+  private floating: boolean = true;
+  private floatX: number = -1;
+  private floatY: number = -1;
+  private currentW: number = 0;
+  private currentH: number = 0;
+  private movingInFlight: boolean = false;
+  private pendingMove: [number, number] | undefined = undefined;
 
   private onInputStopCallback = (): void => {
     hilog.info(DOMAIN, TAG, 'inputStop');
     this.onDestroy();
   };
+
+  isFloating(): boolean {
+    return this.floating;
+  }
+
+  getDensity(): number {
+    try {
+      const d = display.getDefaultDisplaySync();
+      return d.densityPixels > 0 ? d.densityPixels : 3;
+    } catch (_e) {
+      return 3;
+    }
+  }
+
+  private getScreenSize(): [number, number, number] {
+    try {
+      const d = display.getDefaultDisplaySync();
+      const density = d.densityPixels > 0 ? d.densityPixels : 3;
+      return [d.width, d.height, density];
+    } catch (_e) {
+      return [1600, 2560, 3];
+    }
+  }
+
+  private computeTargetSize(): [number, number] {
+    const scr = this.getScreenSize();
+    const scrW = scr[0];
+    const scrH = scr[1];
+    const density = scr[2];
+
+    if (this.floating) {
+      const w = Math.min(Math.round(FLOAT_WIDTH_VP * density), Math.floor(scrW * 0.94));
+      const hVp = this.collapsed ? FLOAT_COLLAPSED_H_VP : FLOAT_EXPANDED_H_VP;
+      const h = Math.min(Math.round(hVp * density), Math.floor(scrH * 0.50));
+      return [w, h];
+    } else {
+      const hVp = this.collapsed ? DOCKED_COLLAPSED_H_VP : DOCKED_EXPANDED_H_VP;
+      const h = Math.min(Math.round(hVp * density), Math.floor(scrH * 0.52));
+      return [scrW, h];
+    }
+  }
+
+  private clampFloatPosition(x: number, y: number, w: number, h: number): [number, number] {
+    const scr = this.getScreenSize();
+    const scrW = scr[0];
+    const scrH = scr[1];
+    const density = scr[2];
+    const topMargin = Math.round(36 * density);
+    const bottomMargin = Math.round(16 * density);
+    const maxX = Math.max(0, scrW - w);
+    const maxY = Math.max(topMargin, scrH - h - bottomMargin);
+    const cx = Math.max(0, Math.min(Math.round(x), maxX));
+    const cy = Math.max(topMargin, Math.min(Math.round(y), maxY));
+    return [cx, cy];
+  }
+
+  getFloatPosPx(): [number, number] {
+    return [this.floatX, this.floatY];
+  }
 
   onCreate(context: InputMethodExtensionContext): void {
     this.context = context;
@@ -39,28 +111,37 @@ export class KeyboardService {
     this.createPanel(context);
   }
 
-  private getPanelSizePx(heightVp: number): [number, number] {
-    try {
-      const d = display.getDefaultDisplaySync();
-      const density = d.densityPixels > 0 ? d.densityPixels : 3;
-      const targetH = Math.min(Math.round(heightVp * density), Math.floor(d.height * 0.52));
-      return [d.width, targetH];
-    } catch (_e) {
-      return [1600, Math.round(heightVp * 3)];
-    }
-  }
-
   private createPanel(context: InputMethodExtensionContext): void {
     const panelInfo: inputMethodEngine.PanelInfo = {
       type: inputMethodEngine.PanelType.SOFT_KEYBOARD,
-      flag: inputMethodEngine.PanelFlag.FLG_FIXED
+      flag: this.floating ? inputMethodEngine.PanelFlag.FLG_FLOATING : inputMethodEngine.PanelFlag.FLG_FIXED
     };
 
     this.inputMethodAbility.createPanel(context, panelInfo).then((panel: inputMethodEngine.Panel) => {
       this.panel = panel;
-      const size = this.getPanelSizePx(this.collapsed ? COLLAPSED_HEIGHT_VP : EXPANDED_HEIGHT_VP);
-      hilog.info(DOMAIN, TAG, 'createPanel ok, resizing to %{public}dx%{public}d', size[0], size[1]);
-      return panel.resize(size[0], size[1]).then(() => {
+      const scr = this.getScreenSize();
+      const size = this.computeTargetSize();
+      this.currentW = size[0];
+      this.currentH = size[1];
+
+      if (this.floatX < 0 || this.floatY < 0) {
+        // Default floating position: centered horizontally, near lower area above tmux bar
+        const initX = Math.floor((scr[0] - this.currentW) / 2);
+        const initY = Math.floor(scr[1] - this.currentH - Math.round(140 * scr[2]));
+        const clamped = this.clampFloatPosition(initX, initY, this.currentW, this.currentH);
+        this.floatX = clamped[0];
+        this.floatY = clamped[1];
+      }
+
+      hilog.info(DOMAIN, TAG, 'createPanel floating=%{public}s size=%{public}dx%{public}d pos=%{public}d,%{public}d',
+        String(this.floating), this.currentW, this.currentH, this.floatX, this.floatY);
+
+      return panel.resize(this.currentW, this.currentH).then(() => {
+        if (this.floating) {
+          return panel.moveTo(this.floatX, this.floatY);
+        }
+        return Promise.resolve();
+      }).then(() => {
         return panel.setUiContent('pages/Keyboard');
       }).then(() => {
         return panel.show();
@@ -70,14 +151,103 @@ export class KeyboardService {
     });
   }
 
-  setCollapsed(collapsed: boolean): void {
-    this.collapsed = collapsed;
+  private applyGeometry(): void {
     if (!this.panel) {
       return;
     }
-    const size = this.getPanelSizePx(collapsed ? COLLAPSED_HEIGHT_VP : EXPANDED_HEIGHT_VP);
-    this.panel.resize(size[0], size[1]).catch((err: BusinessError) => {
-      hilog.error(DOMAIN, TAG, 'resize failed: %{public}d %{public}s', err.code, err.message);
+    const size = this.computeTargetSize();
+    const prevH = this.currentH;
+    this.currentW = size[0];
+    this.currentH = size[1];
+
+    this.panel.resize(this.currentW, this.currentH).then(() => {
+      if (this.floating && this.panel) {
+        // Keep bottom edge roughly anchored when collapsing/expanding
+        const deltaH = prevH - this.currentH;
+        const clamped = this.clampFloatPosition(this.floatX, this.floatY + deltaH, this.currentW, this.currentH);
+        this.floatX = clamped[0];
+        this.floatY = clamped[1];
+        return this.panel.moveTo(this.floatX, this.floatY);
+      }
+      return Promise.resolve();
+    }).catch((err: BusinessError) => {
+      hilog.error(DOMAIN, TAG, 'applyGeometry failed: %{public}d %{public}s', err.code, err.message);
+    });
+  }
+
+  setCollapsed(collapsed: boolean): void {
+    this.collapsed = collapsed;
+    this.applyGeometry();
+  }
+
+  setFloating(floating: boolean): void {
+    if (this.floating === floating) {
+      return;
+    }
+    this.floating = floating;
+    if (!this.panel) {
+      return;
+    }
+    try {
+      this.panel.changeFlag(floating ? inputMethodEngine.PanelFlag.FLG_FLOATING : inputMethodEngine.PanelFlag.FLG_FIXED);
+    } catch (e) {
+      const err = e as BusinessError;
+      hilog.error(DOMAIN, TAG, 'changeFlag failed: %{public}d %{public}s', err.code, err.message);
+    }
+    const scr = this.getScreenSize();
+    const size = this.computeTargetSize();
+    this.currentW = size[0];
+    this.currentH = size[1];
+    if (floating) {
+      const clamped = this.clampFloatPosition(
+        this.floatX < 0 ? Math.floor((scr[0] - this.currentW) / 2) : this.floatX,
+        this.floatY < 0 ? Math.floor(scr[1] - this.currentH - Math.round(140 * scr[2])) : this.floatY,
+        this.currentW,
+        this.currentH
+      );
+      this.floatX = clamped[0];
+      this.floatY = clamped[1];
+    }
+    this.panel.resize(this.currentW, this.currentH).then(() => {
+      if (this.floating && this.panel) {
+        return this.panel.moveTo(this.floatX, this.floatY);
+      }
+      return Promise.resolve();
+    }).catch((err: BusinessError) => {
+      hilog.error(DOMAIN, TAG, 'setFloating geometry failed: %{public}d %{public}s', err.code, err.message);
+    });
+  }
+
+  moveFloatingTo(x: number, y: number): void {
+    if (!this.floating || !this.panel) {
+      return;
+    }
+    const clamped = this.clampFloatPosition(x, y, this.currentW, this.currentH);
+    this.floatX = clamped[0];
+    this.floatY = clamped[1];
+    if (this.movingInFlight) {
+      this.pendingMove = clamped;
+      return;
+    }
+    this.dispatchMove(clamped[0], clamped[1]);
+  }
+
+  private dispatchMove(x: number, y: number): void {
+    if (!this.panel) {
+      return;
+    }
+    this.movingInFlight = true;
+    this.panel.moveTo(x, y).then(() => {
+      this.movingInFlight = false;
+      if (this.pendingMove) {
+        const next = this.pendingMove;
+        this.pendingMove = undefined;
+        this.dispatchMove(next[0], next[1]);
+      }
+    }).catch((err: BusinessError) => {
+      this.movingInFlight = false;
+      this.pendingMove = undefined;
+      hilog.error(DOMAIN, TAG, 'moveTo failed: %{public}d %{public}s', err.code, err.message);
     });
   }
 
