@@ -33,6 +33,9 @@ const LINES_PER_STEP = 5;
 // scroll wheels and pickers, or a short pulse where it is missing.
 const TICK_EFFECT = 'haptic.clock.timer';
 const BG_SCROLL_VEIL = '#CCE3E4E6';
+const TICK_INTENSITY = 40; // of 100
+const VOICE_HOLD_MS = 250;
+const VOICE_MOVE_SLOP_VP = 10; // as the scroll pan's start distance
 
 @Entry
 @Component
@@ -136,8 +139,8 @@ struct Keyboard {
 
   private tick(): void {
     const effect: vibrator.VibrateEffect = this.tickSupported
-      ? { type: 'preset', effectId: TICK_EFFECT, count: 1 }
-      : { type: 'time', duration: 10 };
+      ? { type: 'preset', effectId: TICK_EFFECT, count: 1, intensity: TICK_INTENSITY }
+      : { type: 'time', duration: 6 };
     vibrator.startVibration(effect, { usage: 'touch' }).catch((err: BusinessError) => {
       console.error(`tick failed: ${err.code} ${err.message}`);
     });
@@ -163,11 +166,41 @@ struct Keyboard {
     .transition(TransitionEffect.OPACITY.animation({ duration: 120 }))
   }
 
+  // The voice bar fills most of the bottom row, where upward swipes start, so
+  // a press becomes voice only once the finger has stayed put for
+  // VOICE_HOLD_MS; moving first makes it a swipe, which scrolls.
+  private voiceHoldTimer: number | undefined = undefined;
+  private voiceDownY: number = 0;
+  private voiceStarted: boolean = false;
+
   private handleVoiceTouch(event: TouchEvent): void {
+    const y = event.touches.length > 0 ? event.touches[0].y : this.voiceDownY;
     if (event.type === TouchType.Down) {
-      voiceService.start();
+      this.voiceDownY = y;
+      this.voiceStarted = false;
+      this.cancelVoiceHold();
+      this.voiceHoldTimer = setTimeout(() => {
+        this.voiceHoldTimer = undefined;
+        this.voiceStarted = true;
+        voiceService.start();
+      }, VOICE_HOLD_MS);
+    } else if (event.type === TouchType.Move) {
+      if (this.voiceHoldTimer !== undefined && Math.abs(y - this.voiceDownY) > VOICE_MOVE_SLOP_VP) {
+        this.cancelVoiceHold();
+      }
     } else if (event.type === TouchType.Up || event.type === TouchType.Cancel) {
-      voiceService.stop();
+      this.cancelVoiceHold();
+      if (this.voiceStarted) {
+        this.voiceStarted = false;
+        voiceService.stop();
+      }
+    }
+  }
+
+  private cancelVoiceHold(): void {
+    if (this.voiceHoldTimer !== undefined) {
+      clearTimeout(this.voiceHoldTimer);
+      this.voiceHoldTimer = undefined;
     }
   }
 

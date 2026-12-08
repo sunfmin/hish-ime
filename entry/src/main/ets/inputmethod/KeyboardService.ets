@@ -11,8 +11,8 @@ const WHEEL_UP = '\x1b[<64;1;1M';
 const WHEEL_DOWN = '\x1b[<65;1;1M';
 // See enqueue / scrollWheel.
 const CLIENT_GAP_MS = 30;
-const WHEEL_FLUSH_MS = 150;
-const WHEEL_MAX_PER_SEND = 6;
+const WHEEL_FLUSH_MS = 50;
+const WHEEL_MAX_PER_SEND = 4;
 
 // Expanded panel layout, in vp. The page (Keyboard.ets) lays out a header and
 // five key rows with these sizes; the window height is derived from the same
