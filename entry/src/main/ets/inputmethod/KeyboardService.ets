@@ -273,6 +273,20 @@ export class KeyboardService {
     });
   }
 
+  // Scroll the terminal by sending SGR mouse-wheel reports (button 64 = up,
+  // 65 = down) at cell 1,1. HiSH swallows finger swipes, but passes these bytes
+  // on like any other input; tmux (mouse on) turns a wheel-up into copy mode on
+  // the pane under the pointer and leaves it again at the bottom.
+  scrollWheel(up: boolean, count: number): void {
+    if (!this.inputClient || count <= 0) {
+      return;
+    }
+    const report = up ? '\x1b[<64;1;1M' : '\x1b[<65;1;1M';
+    this.inputClient.insertText(report.repeat(count)).catch((err: BusinessError) => {
+      hilog.error(DOMAIN, TAG, 'scrollWheel failed: %{public}d %{public}s', err.code, err.message);
+    });
+  }
+
   sendEnter(): void {
     if (!this.inputClient) {
       return;
