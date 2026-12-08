@@ -1,4 +1,4 @@
-import { DOCKED_LAYOUT, FLOAT_LAYOUT, keyboardService, PANEL_HEADER_H_VP, PANEL_PAD_TOP_VP, PanelLayout } from '../inputmethod/KeyboardService';
+import { DOCKED_LAYOUT, FLOAT_LAYOUT, keyboardService, PANEL_PAD_TOP_VP, PanelLayout } from '../inputmethod/KeyboardService';
 import { voiceService } from '../inputmethod/VoiceService';
 import { QUICK_GROUPS, QuickButton, QuickGroup } from '../inputmethod/KeyData';
 
@@ -9,7 +9,7 @@ import { QUICK_GROUPS, QuickButton, QuickGroup } from '../inputmethod/KeyData';
 const BG_PANEL = '#E3E4E6';
 const BG_KEY = '#FFFFFF';
 const BG_FN = '#BCC1C7';
-const BG_HEADER_BUTTON = '#D7D8DA';
+const BG_PILL = '#D7D8DA';
 const BG_VOICE_REC = '#E84026';
 const KEY_SHADOW = '#92929A';
 const HANDLE = '#B2B3B5';
@@ -23,8 +23,7 @@ const KEY_RADIUS = 5;
 const COL_GAP = 5;
 const LABEL_FP = 18;
 const ICON_FP = 22;
-const HEADER_H = PANEL_HEADER_H_VP;
-const HEADER_BUTTON = 25;
+const PILL_H = 30;
 // A vertical swipe on the keys scrolls the terminal: one wheel report (tmux
 // scrolls 5 lines for each) per this many vp of finger travel.
 const SCROLL_STEP_VP = 30;
@@ -134,57 +133,22 @@ struct Keyboard {
     return '按住说话';
   }
 
-  // Header, like the system keyboard's floating header: a round icon button with a
-  // caption on the left (dock / float), the drag handle in the middle, and a round
-  // icon button on the right (switch input method).
-  @Builder
-  HeaderButton(icon: Resource, onTap: () => void) {
-    Button({ type: ButtonType.Circle, stateEffect: true }) {
-      SymbolGlyph(icon)
-        .fontSize(14)
-        .fontColor([FG_PRIMARY])
-    }
-    .width(HEADER_BUTTON)
-    .height(HEADER_BUTTON)
-    .backgroundColor(BG_HEADER_BUTTON)
-    .onClick(() => onTap())
-  }
-
+  // Floating only: a thin strip with the handle that moves the window.
   @Builder
   DragHandleBar() {
     Row() {
-      Row({ space: 8 }) {
-        this.HeaderButton(
-          this.floating ? $r('sys.symbol.arrow_down_right_and_arrow_up_left')
-            : $r('sys.symbol.arrow_up_left_and_arrow_down_right'),
-          () => { this.toggleFloating(); })
-        Text(this.floating ? '停靠到底部' : '悬浮')
-          .fontSize(12)
-          .fontColor(FG_SECONDARY)
-          .onClick(() => { this.toggleFloating(); })
-      }
-      .layoutWeight(1)
-
-      Row() {
-        Column()
-          .width(48)
-          .height(4)
-          .borderRadius(2)
-          .backgroundColor(HANDLE)
-      }
-      .layoutWeight(1)
-      .height(HEADER_H)
-      .justifyContent(FlexAlign.Center)
-      .onTouch((e: TouchEvent) => { this.handleDragTouch(e); })
-
-      // Right third left empty, so the handle stays centred.
-      Row()
-        .layoutWeight(1)
+      Column()
+        .width(48)
+        .height(4)
+        .borderRadius(2)
+        .backgroundColor(HANDLE)
     }
     .width('100%')
-    .height(HEADER_H)
-    .alignItems(VerticalAlign.Center)
+    .height(FLOAT_LAYOUT.headerH)
+    .justifyContent(FlexAlign.Center)
+    .onTouch((e: TouchEvent) => { this.handleDragTouch(e); })
   }
+
 
   // One grid cell. Character keys are white, function keys grey, both with the
   // system keyboard's 1vp bottom shadow. Long labels shrink to fit.
@@ -254,14 +218,15 @@ struct Keyboard {
       if (this.floating) {
         this.DragHandleBar()
       }
-      // 7 uniform columns: ▲ | 按住说话(2 cols) | ^C | Esc | ⏎ | hide
+      // 7 uniform columns: ▲ | ^C | Esc | 按住说话(2 cols) | ⌫ | ⏎ (the right end
+      // matches the expanded keyboard's bottom row)
       Row({ space: COL_GAP }) {
         this.IconKey($r('sys.symbol.chevron_up'), BG_FN, () => { this.toggleCollapsed(); })
-        this.VoiceKey(2)
         this.TextKey('^C', BG_KEY, FG_DANGER, () => { keyboardService.insertText('\x03'); })
         this.TextKey('Esc', BG_KEY, FG_PRIMARY, () => { keyboardService.insertText('\x1b'); })
+        this.VoiceKey(2)
+        this.IconKey($r('sys.symbol.delete_left'), BG_FN, () => { keyboardService.deleteForward(); })
         this.IconKey($r('sys.symbol.return_down_left'), BG_FN, () => { keyboardService.sendEnter(); })
-        this.IconKey($r('sys.symbol.chevron_down'), BG_FN, () => { keyboardService.hideKeyboard(); })
       }
       .width('100%')
     }
@@ -279,10 +244,13 @@ struct Keyboard {
   @Builder
   ExpandedKeyboard() {
     Column({ space: this.layout().rowGap }) {
-      this.DragHandleBar()
+      if (this.floating) {
+        this.DragHandleBar()
+      }
 
       // Row 0, like the system keyboard's toolbar: plain text tabs for the 5 quick
-      // groups (the active one in the accent colour), then 收起 and the hide chevron.
+      // groups (the active one in the accent colour), then 收起 and the
+      // float / dock toggle.
       Row({ space: COL_GAP }) {
         ForEach(QUICK_GROUPS, (group: QuickGroup, idx: number) => {
           Text(group.label)
@@ -306,24 +274,25 @@ struct Keyboard {
               .fontSize(14)
               .fontColor(FG_PRIMARY)
           }
-          .height(HEADER_BUTTON + 5)
+          .height(PILL_H)
           .padding({ left: 8, right: 10 })
-          .borderRadius((HEADER_BUTTON + 5) / 2)
-          .backgroundColor(BG_HEADER_BUTTON)
+          .borderRadius(PILL_H / 2)
+          .backgroundColor(BG_PILL)
         }
         .height(this.layout().keyH)
         .layoutWeight(1)
         .justifyContent(FlexAlign.Center)
         .onClick(() => { this.toggleCollapsed(); })
         Row() {
-          SymbolGlyph($r('sys.symbol.chevron_down'))
-            .fontSize(ICON_FP)
+          SymbolGlyph(this.floating ? $r('sys.symbol.arrow_down_right_and_arrow_up_left')
+            : $r('sys.symbol.arrow_up_left_and_arrow_down_right'))
+            .fontSize(ICON_FP - 2)
             .fontColor([FG_SECONDARY])
         }
         .height(this.layout().keyH)
         .layoutWeight(1)
         .justifyContent(FlexAlign.Center)
-        .onClick(() => { keyboardService.hideKeyboard(); })
+        .onClick(() => { this.toggleFloating(); })
       }
       .width('100%')
 
@@ -362,12 +331,11 @@ struct Keyboard {
       .width('100%')
 
       // Row 4: System voice (hand off to the system keyboard) + offline hold-to-talk
-      // bar (3 cols) + Backspace + Enter, aligned to the 7-column grid
+      // bar (4 cols) + Backspace + Enter, aligned to the 7-column grid
       Row({ space: COL_GAP }) {
-        this.TextKey('系统语音', BG_FN, FG_PRIMARY, () => { keyboardService.switchToSystemInputMethod(); })
-        // Next input method: where the system keyboard has its globe key.
-        this.IconKey($r('sys.symbol.keyboard_badge_globe'), BG_FN, () => { keyboardService.switchToNextInputMethod(); })
-        this.VoiceKey(3)
+        // Next input method: the system keyboard's globe key, same place, same icon.
+        this.IconKey($r('sys.symbol.worldclock'), BG_FN, () => { keyboardService.switchToNextInputMethod(); })
+        this.VoiceKey(4)
         this.IconKey($r('sys.symbol.delete_left'), BG_FN, () => { keyboardService.deleteForward(); })
         this.IconKey($r('sys.symbol.return_down_left'), BG_FN, () => { keyboardService.sendEnter(); })
       }

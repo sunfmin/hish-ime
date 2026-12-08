@@ -18,20 +18,22 @@ const WHEEL_MAX_PER_SEND = 6;
 // five key rows with these sizes; the window height is derived from the same
 // numbers so the two cannot drift apart.
 export interface PanelLayout {
+  headerH: number; // 0: no header row
   keyH: number;
   rowGap: number;
   padBottom: number;
 }
-export const PANEL_HEADER_H_VP = 30;
 export const PANEL_PAD_TOP_VP = 4;
-const KEY_ROWS = 5; // tabs + 3 key rows + bottom row; each is one gap below the one above
-// Floating follows the system keyboard; docked is compacter, as it spans the
-// full width and takes screen height from the terminal.
-export const FLOAT_LAYOUT: PanelLayout = { keyH: 43, rowGap: 13, padBottom: 10 };
-export const DOCKED_LAYOUT: PanelLayout = { keyH: 38, rowGap: 8, padBottom: 12 };
+const KEY_ROWS = 5; // tabs + 3 key rows + bottom row
+// Floating follows the system keyboard's keys, with a thin header to drag the
+// window by; docked is compacter and has no header, as it spans the full width
+// and takes screen height from the terminal.
+export const FLOAT_LAYOUT: PanelLayout = { headerH: 24, keyH: 43, rowGap: 13, padBottom: 10 };
+export const DOCKED_LAYOUT: PanelLayout = { headerH: 0, keyH: 38, rowGap: 8, padBottom: 12 };
 
 function expandedHeightVp(l: PanelLayout): number {
-  return PANEL_PAD_TOP_VP + PANEL_HEADER_H_VP + KEY_ROWS * (l.rowGap + l.keyH) + l.padBottom;
+  const header = l.headerH > 0 ? l.headerH + l.rowGap : 0;
+  return PANEL_PAD_TOP_VP + header + KEY_ROWS * l.keyH + (KEY_ROWS - 1) * l.rowGap + l.padBottom;
 }
 
 // Docked (FLG_FIXED) heights in vp
@@ -438,24 +440,6 @@ export class KeyboardService {
     } catch (e) {
       const err = e as BusinessError;
       hilog.error(DOMAIN, TAG, 'switchToNextInputMethod failed: %{public}d %{public}s', err.code, err.message);
-    }
-  }
-
-  // Hand off to the system's preset keyboard (the Huawei one), whose cloud voice
-  // input is far more accurate than the offline model Core Speech Kit allows us.
-  // Its globe key switches back.
-  async switchToSystemInputMethod(): Promise<void> {
-    try {
-      const target = inputMethod.getDefaultInputMethod();
-      if (target.name === inputMethod.getCurrentInputMethod().name) {
-        hilog.warn(DOMAIN, TAG, 'switchToSystemInputMethod: already the system input method');
-        return;
-      }
-      hilog.info(DOMAIN, TAG, 'switchToSystemInputMethod -> %{public}s', target.name);
-      await inputMethod.switchInputMethod(target);
-    } catch (e) {
-      const err = e as BusinessError;
-      hilog.error(DOMAIN, TAG, 'switchToSystemInputMethod failed: %{public}d %{public}s', err.code, err.message);
     }
   }
 
