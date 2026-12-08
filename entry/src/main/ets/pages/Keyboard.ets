@@ -398,32 +398,33 @@ struct Keyboard {
         }
         .width('100%')
 
-        // Row 2: 7 terminal control keys
+        // Rows 2-3, placed as on a desktop keyboard: Esc above Tab on the left,
+        // the arrows as an inverted T on the right with PgUp / PgDn beside ↑,
+        // symbols in between.
         Row({ space: COL_GAP }) {
-          this.TextKey('^C', BG_KEY, FG_DANGER, () => { keyboardService.insertText('\x03'); })
           this.TextKey('Esc', BG_KEY, FG_PRIMARY, () => { keyboardService.insertText('\x1b'); })
-          this.TextKey('Tab', BG_KEY, FG_PRIMARY, () => { keyboardService.insertText('\t'); })
-          this.TextKey('S-Tab', BG_KEY, FG_PRIMARY, () => { keyboardService.insertText('\x1b[Z'); })
-          this.TextKey('PgUp', BG_KEY, FG_PRIMARY, () => { keyboardService.insertText('\x1b[5~'); })
-          this.TextKey('PgDn', BG_KEY, FG_PRIMARY, () => { keyboardService.insertText('\x1b[6~'); })
+          this.TextKey('~', BG_KEY, FG_PRIMARY, () => { keyboardService.insertText('~'); })
+          this.TextKey('-', BG_KEY, FG_PRIMARY, () => { keyboardService.insertText('-'); })
           this.TextKey('|', BG_KEY, FG_PRIMARY, () => { keyboardService.insertText('|'); })
+          this.TextKey('PgUp', BG_KEY, FG_PRIMARY, () => { keyboardService.insertText('\x1b[5~'); })
+          this.TextKey('↑', BG_KEY, FG_PRIMARY, () => { keyboardService.moveCursor(1); })
+          this.TextKey('PgDn', BG_KEY, FG_PRIMARY, () => { keyboardService.insertText('\x1b[6~'); })
         }
         .width('100%')
 
-        // Row 3: 7 symbol & arrow keys
         Row({ space: COL_GAP }) {
-          this.TextKey('~', BG_KEY, FG_PRIMARY, () => { keyboardService.insertText('~'); })
+          this.TextKey('Tab', BG_KEY, FG_PRIMARY, () => { keyboardService.insertText('\t'); })
+          this.TextKey('S-Tab', BG_KEY, FG_PRIMARY, () => { keyboardService.insertText('\x1b[Z'); })
+          this.TextKey('^C', BG_KEY, FG_DANGER, () => { keyboardService.insertText('\x03'); })
           this.TextKey('/', BG_KEY, FG_PRIMARY, () => { keyboardService.insertText('/'); })
-          this.TextKey('-', BG_KEY, FG_PRIMARY, () => { keyboardService.insertText('-'); })
           this.TextKey('←', BG_KEY, FG_PRIMARY, () => { keyboardService.moveCursor(3); })
-          this.TextKey('↑', BG_KEY, FG_PRIMARY, () => { keyboardService.moveCursor(1); })
           this.TextKey('↓', BG_KEY, FG_PRIMARY, () => { keyboardService.moveCursor(2); })
           this.TextKey('→', BG_KEY, FG_PRIMARY, () => { keyboardService.moveCursor(4); })
         }
         .width('100%')
 
-        // Row 4: System voice (hand off to the system keyboard) + offline hold-to-talk
-        // bar (4 cols) + Backspace + Enter, aligned to the 7-column grid
+        // Row 4: globe (next input method) + hold-to-talk bar (4 cols) + Backspace
+        // + Enter, on the 7-column grid
         Row({ space: COL_GAP }) {
           // Next input method: the system keyboard's globe key, same place, same icon.
           this.IconKey($r('sys.symbol.worldclock'), BG_FN, () => { keyboardService.switchToNextInputMethod(); })
