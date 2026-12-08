@@ -1,6 +1,8 @@
 import { DOCKED_LAYOUT, FLOAT_LAYOUT, keyboardService, PANEL_PAD_TOP_VP, PanelLayout } from '../inputmethod/KeyboardService';
 import { voiceService } from '../inputmethod/VoiceService';
 import { QUICK_GROUPS, QuickButton, QuickGroup } from '../inputmethod/KeyData';
+import { vibrator } from '@kit.SensorServiceKit';
+import { BusinessError } from '@kit.BasicServicesKit';
 
 // Look and size follow the system (Huawei) keyboard on the MatePad, measured from
 // screenshots at density 2.375: light panel, white character keys, grey function
@@ -25,6 +27,12 @@ const ICON_FP = 22;
 // A vertical swipe on the keys scrolls the terminal: one wheel report (tmux
 // scrolls 5 lines for each) per this many vp of finger travel.
 const SCROLL_STEP_VP = 30;
+// tmux scrolls this many lines per wheel report (copy mode's WheelUpPane).
+const LINES_PER_STEP = 5;
+// One tick per scroll step, like a wheel's detents: the system's preset for
+// scroll wheels and pickers, or a short pulse where it is missing.
+const TICK_EFFECT = 'haptic.clock.timer';
+const BG_SCROLL_VEIL = '#CCE3E4E6';
 
 @Entry
 @Component
@@ -50,6 +58,10 @@ struct Keyboard {
   private dragStartWinY: number = 0;
   private dragging: boolean = false;
   private scrollSentSteps: number = 0;
+  // Steps of the swipe in progress (> 0 up): drives the veil over the keys.
+  @State scrollSteps: number = 0;
+  @State scrolling: boolean = false;
+  private tickSupported: boolean = vibrator.isSupportEffectSync(TICK_EFFECT);
 
   aboutToAppear(): void {
     voiceService.setCallbacks({
@@ -111,7 +123,44 @@ struct Keyboard {
     if (delta !== 0) {
       keyboardService.scrollWheel(delta > 0, Math.abs(delta));
       this.scrollSentSteps = steps;
+      this.scrolling = true;
+      this.scrollSteps = steps;
+      this.tick();
     }
+  }
+
+  private endScrollPan(): void {
+    this.scrolling = false;
+    this.scrollSteps = 0;
+  }
+
+  private tick(): void {
+    const effect: vibrator.VibrateEffect = this.tickSupported
+      ? { type: 'preset', effectId: TICK_EFFECT, count: 1 }
+      : { type: 'time', duration: 10 };
+    vibrator.startVibration(effect, { usage: 'touch' }).catch((err: BusinessError) => {
+      console.error(`tick failed: ${err.code} ${err.message}`);
+    });
+  }
+
+  // Over the keys while a swipe scrolls: which way and how far, so the swipe
+  // reads as scrolling and not as pressing the key under the finger.
+  @Builder
+  ScrollVeil() {
+    Column({ space: 6 }) {
+      SymbolGlyph(this.scrollSteps > 0 ? $r('sys.symbol.chevron_up') : $r('sys.symbol.chevron_down'))
+        .fontSize(32)
+        .fontColor([FG_ACCENT])
+      Text(`${this.scrollSteps > 0 ? '向上翻' : '向下翻'} ${Math.abs(this.scrollSteps) * LINES_PER_STEP} 行`)
+        .fontSize(18)
+        .fontColor(FG_PRIMARY)
+    }
+    .width('100%')
+    .height('100%')
+    .justifyContent(FlexAlign.Center)
+    .backgroundColor(BG_SCROLL_VEIL)
+    .hitTestBehavior(HitTestMode.None)
+    .transition(TransitionEffect.OPACITY.animation({ duration: 120 }))
   }
 
   private handleVoiceTouch(event: TouchEvent): void {
@@ -440,6 +489,9 @@ struct Keyboard {
       } else {
         this.ExpandedKeyboard()
       }
+      if (this.scrolling) {
+        this.ScrollVeil()
+      }
     }
     .width('100%')
     .height('100%')
@@ -452,6 +504,8 @@ struct Keyboard {
     .parallelGesture(
       PanGesture({ direction: PanDirection.Vertical, distance: 10 })
         .onActionStart(() => { this.scrollSentSteps = 0; })
+        .onActionEnd(() => { this.endScrollPan(); })
+        .onActionCancel(() => { this.endScrollPan(); })
         .onActionUpdate((e: GestureEvent) => {
           if (!this.dragging && !this.voiceListening) {
             this.handleScrollPan(e.offsetY);
